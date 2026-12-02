@@ -15,12 +15,14 @@ class ExpenseUpdateTest {
         val author = registeredParticipant()
         val guest = Participant.build("Pavel", "Petrov")
         val event = createEvent(author, guest)
-        val expense = createExpense(event, author, author, setOf(author, guest), Money(101u))
+        var expense = createExpense(event, author, author, setOf(author, guest), Money(101u))
         val shares = expense.getShares()
 
-        expense.update(name = "Hotel")
+        val original = expense
+        expense = expense.update(name = "Hotel")
 
         assertEquals("Hotel", expense.getName())
+        assertEquals("Dinner", original.getName())
         assertEquals(Money(101u), expense.getAmount())
         assertEquals(shares, expense.getShares())
         assertEquals(author.getParticipantId(), expense.getPayerId())
@@ -35,10 +37,10 @@ class ExpenseUpdateTest {
         val author = registeredParticipant()
         val guest = Participant.build("Pavel", "Petrov")
         val event = createEvent(author, guest)
-        val expense = createExpense(event, author, author, setOf(author, guest))
+        var expense = createExpense(event, author, author, setOf(author, guest))
         event.removeParticipant(guest)
 
-        expense.update(amount = Money(200u))
+        expense = expense.update(amount = Money(200u))
 
         assertEquals(Money(200u), expense.getAmount())
         assertEquals(
@@ -55,12 +57,12 @@ class ExpenseUpdateTest {
         val author = registeredParticipant()
         val guest = Participant.build("Pavel", "Petrov")
         val event = createEvent(author, guest)
-        val expense = createExpense(event, author, author, setOf(author, guest), Money(101u))
+        var expense = createExpense(event, author, author, setOf(author, guest), Money(101u))
         val previousState = stateOf(expense)
 
-        expense.update()
-        expense.update(amount = Money(101u))
-        expense.update(debtorIds = linkedSetOf(guest.getParticipantId(), author.getParticipantId()))
+        expense = expense.update()
+        expense = expense.update(amount = Money(101u))
+        expense = expense.update(debtorIds = linkedSetOf(guest.getParticipantId(), author.getParticipantId()))
 
         assertEquals(previousState, stateOf(expense))
     }
@@ -69,11 +71,11 @@ class ExpenseUpdateTest {
     fun defaultArgumentsUseCurrentValuesAfterPreviousUpdates() {
         val author = registeredParticipant()
         val event = createEvent(author)
-        val expense = createExpense(event, author, author, setOf(author))
+        var expense = createExpense(event, author, author, setOf(author))
 
-        expense.update(name = "Hotel")
-        expense.update(amount = Money(300u))
-        expense.update()
+        expense = expense.update(name = "Hotel")
+        expense = expense.update(amount = Money(300u))
+        expense = expense.update()
 
         assertEquals("Hotel", expense.getName())
         assertEquals(Money(300u), expense.getAmount())
@@ -87,11 +89,11 @@ class ExpenseUpdateTest {
         val newPayer = Participant.build("Maria", "Petrova")
         val debtor = Participant.build("Ivan", "Ivanov")
         val event = createEvent(author, previousPayer, newPayer, debtor)
-        val expense = createExpense(event, previousPayer, author, setOf(debtor))
+        var expense = createExpense(event, previousPayer, author, setOf(debtor))
         val anotherExpense = createExpense(event, previousPayer, author, setOf(previousPayer))
         val shares = expense.getShares()
 
-        expense.update(
+        expense = expense.update(
             payerId = newPayer.getParticipantId(),
             participants = contextOf(author, previousPayer, newPayer, debtor)
         )
@@ -111,9 +113,9 @@ class ExpenseUpdateTest {
         val author = registeredParticipant()
         val newPayer = Participant.build("Pavel", "Petrov")
         val event = createEvent(author, newPayer)
-        val expense = createExpense(event, author, author, setOf(newPayer))
+        var expense = createExpense(event, author, author, setOf(newPayer))
 
-        expense.update(
+        expense = expense.update(
             payerId = newPayer.getParticipantId(),
             participants = contextOf(author, newPayer)
         )
@@ -128,11 +130,11 @@ class ExpenseUpdateTest {
         val previousDebtor = Participant.build("Pavel", "Petrov")
         val newDebtor = Participant.build("Maria", "Petrova")
         val event = createEvent(author, previousDebtor, newDebtor)
-        val expense = createExpense(event, author, author, setOf(previousDebtor))
+        var expense = createExpense(event, author, author, setOf(previousDebtor))
         val newDebtorIds = mutableSetOf(newDebtor.getParticipantId())
         val participants = contextOf(author, previousDebtor, newDebtor).toMutableMap()
 
-        expense.update(debtorIds = newDebtorIds, participants = participants)
+        expense = expense.update(debtorIds = newDebtorIds, participants = participants)
         newDebtorIds.clear()
         participants.clear()
 
@@ -148,9 +150,9 @@ class ExpenseUpdateTest {
         val author = registeredParticipant()
         val guest = Participant.build("Pavel", "Petrov")
         val event = createEvent(author, guest)
-        val expense = createExpense(event, author, author, setOf(author, guest))
+        var expense = createExpense(event, author, author, setOf(author, guest))
 
-        expense.update(
+        expense = expense.update(
             debtorIds = setOf(guest.getParticipantId()),
             participants = contextOf(author, guest)
         )
@@ -165,9 +167,9 @@ class ExpenseUpdateTest {
         val removedDebtor = Participant.build("Pavel", "Petrov")
         val remainingDebtor = Participant.build("Maria", "Petrova")
         val event = createEvent(author, removedDebtor, remainingDebtor)
-        val expense = createExpense(event, author, author, setOf(removedDebtor, remainingDebtor))
+        var expense = createExpense(event, author, author, setOf(removedDebtor, remainingDebtor))
 
-        expense.update(
+        expense = expense.update(
             debtorIds = setOf(remainingDebtor.getParticipantId()),
             participants = contextOf(author, removedDebtor, remainingDebtor)
         )
@@ -188,9 +190,9 @@ class ExpenseUpdateTest {
         val newPayer = Participant.build("Maria", "Petrova")
         val newDebtor = Participant.build("Ivan", "Ivanov")
         val event = createEvent(author, previousParticipant, newPayer, newDebtor)
-        val expense = createExpense(event, previousParticipant, author, setOf(previousParticipant))
+        var expense = createExpense(event, previousParticipant, author, setOf(previousParticipant))
 
-        expense.update(
+        expense = expense.update(
             name = "Hotel",
             amount = Money(999u),
             payerId = newPayer.getParticipantId(),
@@ -215,12 +217,12 @@ class ExpenseUpdateTest {
     fun invalidBasicFieldsPreserveTheWholeExpenseAndHistory() {
         val author = registeredParticipant()
         val event = createEvent(author)
-        val expense = createExpense(event, author, author, setOf(author))
+        var expense = createExpense(event, author, author, setOf(author))
         val previousState = stateOf(expense)
         val operations = listOf<() -> Unit>(
-            { expense.update(name = " ", amount = Money(200u)) },
-            { expense.update(name = "Hotel", amount = Money(0u)) },
-            { expense.update(name = "Hotel", debtorIds = emptySet()) }
+            { expense = expense.update(name = " ", amount = Money(200u)) },
+            { expense = expense.update(name = "Hotel", amount = Money(0u)) },
+            { expense = expense.update(name = "Hotel", debtorIds = emptySet()) }
         )
 
         for (operation in operations) {
@@ -237,7 +239,7 @@ class ExpenseUpdateTest {
         val newPayer = Participant.build("Pavel", "Petrov")
         val outsider = Participant.build("Maria", "Petrova")
         val event = createEvent(author, newPayer)
-        val expense = createExpense(event, author, author, setOf(author))
+        var expense = createExpense(event, author, author, setOf(author))
         val previousState = stateOf(expense)
         val contexts = listOf(
             emptyMap(),
@@ -248,7 +250,7 @@ class ExpenseUpdateTest {
 
         for (participants in contexts) {
             assertFailsWith<IllegalArgumentException> {
-                expense.update(
+                expense = expense.update(
                     name = "Hotel",
                     amount = Money(200u),
                     payerId = newPayer.getParticipantId(),
@@ -268,11 +270,11 @@ class ExpenseUpdateTest {
         val previousDebtor = Participant.build("Pavel", "Petrov")
         val newDebtor = Participant.build("Maria", "Petrova")
         val event = createEvent(author, previousDebtor, newDebtor)
-        val expense = createExpense(event, author, author, setOf(previousDebtor))
+        var expense = createExpense(event, author, author, setOf(previousDebtor))
         val previousState = stateOf(expense)
 
         assertFailsWith<IllegalArgumentException> {
-            expense.update(
+            expense = expense.update(
                 debtorIds = setOf(newDebtor.getParticipantId()),
                 participants = contextOf(author, newDebtor)
             )
@@ -288,11 +290,11 @@ class ExpenseUpdateTest {
         val author = registeredParticipant()
         val outsider = Participant.build("Pavel", "Petrov")
         val event = createEvent(author)
-        val expense = createExpense(event, author, author, setOf(author))
+        var expense = createExpense(event, author, author, setOf(author))
         val previousState = stateOf(expense)
 
         assertFailsWith<IllegalArgumentException> {
-            expense.update(
+            expense = expense.update(
                 name = "Hotel",
                 amount = Money(200u),
                 payerId = outsider.getParticipantId(),
@@ -310,11 +312,11 @@ class ExpenseUpdateTest {
         val author = registeredParticipant()
         val outsider = Participant.build("Pavel", "Petrov")
         val event = createEvent(author)
-        val expense = createExpense(event, author, author, setOf(author))
+        var expense = createExpense(event, author, author, setOf(author))
         val previousState = stateOf(expense)
 
         assertFailsWith<IllegalArgumentException> {
-            expense.update(
+            expense = expense.update(
                 name = "Hotel",
                 amount = Money(200u),
                 debtorIds = setOf(outsider.getParticipantId()),
@@ -334,11 +336,11 @@ class ExpenseUpdateTest {
         val previousDebtor = Participant.build("Pavel", "Petrov")
         val newDebtor = Participant.build("Maria", "Petrova")
         val event = createEvent(author, otherRegistered, previousDebtor, newDebtor)
-        val expense = createExpense(event, author, author, setOf(previousDebtor))
+        var expense = createExpense(event, author, author, setOf(previousDebtor))
         event.removeParticipant(author)
         event.removeParticipant(previousDebtor)
 
-        expense.update(
+        expense = expense.update(
             amount = Money(200u),
             debtorIds = setOf(previousDebtor.getParticipantId(), newDebtor.getParticipantId()),
             participants = contextOf(author, previousDebtor, newDebtor)
@@ -363,11 +365,11 @@ class ExpenseUpdateTest {
         val debtor = Participant.build("Maria", "Petrova")
         val newPayer = Participant.build("Ivan", "Ivanov")
         val event = createEvent(previousPayer, author, debtor, newPayer)
-        val expense = createExpense(event, previousPayer, author, setOf(debtor))
+        var expense = createExpense(event, previousPayer, author, setOf(debtor))
         val previousState = stateOf(expense)
 
         assertFailsWith<IllegalArgumentException> {
-            expense.update(
+            expense = expense.update(
                 name = "Hotel",
                 amount = Money(200u),
                 payerId = newPayer.getParticipantId(),
@@ -388,8 +390,8 @@ class ExpenseUpdateTest {
         val previousDebtor = Participant.build("Pavel", "Petrov")
         val newDebtor = Participant.build("Maria", "Petrova")
         val event = createEvent(author, previousDebtor, newDebtor)
-        val expense = createExpense(event, author, author, setOf(previousDebtor))
-        expense.update(
+        var expense = createExpense(event, author, author, setOf(previousDebtor))
+        expense = expense.update(
             debtorIds = setOf(newDebtor.getParticipantId()),
             participants = contextOf(author, previousDebtor, newDebtor)
         )

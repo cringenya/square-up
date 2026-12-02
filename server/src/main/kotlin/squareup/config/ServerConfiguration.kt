@@ -35,11 +35,17 @@ class ServerConfiguration(
             val level = environment["LOG_LEVEL"] ?: "INFO"
             require(level in setOf("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF")) { "LOG_LEVEL must be a supported logging level." }
 
+            val migrationLocation = when (environment["DB_MIGRATIONS"] ?: "current") {
+                "current" -> "classpath:db/migration"
+                "legacy" -> "classpath:db/legacy"
+                else -> throw IllegalArgumentException("DB_MIGRATIONS must be current or legacy.")
+            }
+
             val database = DatabaseConfig(
                 required("DB_URL"),
                 required("DB_USER"),
                 required("DB_PASSWORD"),
-                listOf("classpath:db/migration"))
+                listOf(migrationLocation))
             return ServerConfiguration(database, host, port, Duration.ofSeconds(seconds), secure, level)
         }
     }

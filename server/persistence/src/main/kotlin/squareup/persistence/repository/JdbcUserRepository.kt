@@ -4,12 +4,11 @@ import squareup.application.repository.UserRepository
 import squareup.domain.user.User
 import squareup.domain.user.UserRole
 import squareup.persistence.JdbcOperations
-import squareup.persistence.checkIdentity
 import squareup.persistence.uuid
 import java.sql.ResultSet
 import kotlin.uuid.Uuid
 
-internal class JdbcUserRepository(
+class JdbcUserRepository(
     private val sql: JdbcOperations,
     private val participants: JdbcParticipantRepository
 ) : UserRepository {
@@ -33,7 +32,8 @@ internal class JdbcUserRepository(
     override fun save(user: User) {
         val id = user.getId()
         sql.checkOpen()
-        checkIdentity(loaded, id, user)
+        val cached = loaded[id]
+        check(cached == null || user.replaces(cached)) { "Cannot save another instance with an already loaded id." }
         val count = sql.update(
             "INSERT INTO public.users (id, participant_id, email, login, password_hash, role) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, login = EXCLUDED.login, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role WHERE users.participant_id = EXCLUDED.participant_id",
             listOf(id, user.getParticipantId(), user.getEmail(), user.getLogin(), user.getPasswordHash(), user.getRole().name)

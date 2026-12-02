@@ -3,12 +3,11 @@ package squareup.persistence.repository
 import squareup.application.repository.EventRepository
 import squareup.domain.event.Event
 import squareup.persistence.JdbcOperations
-import squareup.persistence.checkIdentity
 import squareup.persistence.uuid
 import java.sql.ResultSet
 import kotlin.uuid.Uuid
 
-internal class JdbcEventRepository(
+class JdbcEventRepository(
     private val sql: JdbcOperations,
     private val participants: JdbcParticipantRepository
 ) : EventRepository {
@@ -34,7 +33,8 @@ internal class JdbcEventRepository(
     override fun save(event: Event) {
         val id = event.getId()
         sql.checkOpen()
-        checkIdentity(loaded, id, event)
+        val cached = loaded[id]
+        check(cached == null || event.replaces(cached)) { "Cannot save another instance with an already loaded id." }
         sql.update("INSERT INTO public.events (id, name) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name", listOf(id, event.getName()))
         sql.update("UPDATE public.event_participants SET active = FALSE WHERE event_id = ?", listOf(id))
         for (participantId in event.getParticipantIds()) {

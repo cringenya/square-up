@@ -3,13 +3,12 @@ package squareup.persistence.repository
 import squareup.application.repository.ParticipantRepository
 import squareup.domain.user.Participant
 import squareup.persistence.JdbcOperations
-import squareup.persistence.checkIdentity
 import squareup.persistence.optionalUuid
 import squareup.persistence.uuid
 import java.sql.ResultSet
 import kotlin.uuid.Uuid
 
-internal class JdbcParticipantRepository(private val sql: JdbcOperations) : ParticipantRepository {
+class JdbcParticipantRepository(private val sql: JdbcOperations) : ParticipantRepository {
     private val loaded = mutableMapOf<Uuid, Participant>()
     private val select = "SELECT p.id, p.first_name, p.last_name, u.id AS user_id FROM public.participants p LEFT JOIN public.users u ON u.participant_id = p.id"
 
@@ -26,7 +25,8 @@ internal class JdbcParticipantRepository(private val sql: JdbcOperations) : Part
     override fun save(participant: Participant) {
         val id = participant.getParticipantId()
         sql.checkOpen()
-        checkIdentity(loaded, id, participant)
+        val cached = loaded[id]
+        check(cached == null || participant.replaces(cached)) { "Cannot save another instance with an already loaded id." }
         sql.update(
             "INSERT INTO public.participants (id, first_name, last_name) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name",
             listOf(id, participant.getFirstName(), participant.getLastName())
@@ -41,7 +41,7 @@ internal class JdbcParticipantRepository(private val sql: JdbcOperations) : Part
     }
 
     fun unlinkLoadedUser(participantId: Uuid, userId: Uuid) {
-        loaded[participantId]?.unlinkUser(userId)
+        loaded[participantId]?.let { loaded[participantId] = it.unlinkUser(userId) }
     }
 
     fun removeEventFromLoadedHistory(eventId: Uuid) {

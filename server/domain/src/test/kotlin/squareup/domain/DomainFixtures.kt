@@ -8,10 +8,10 @@ import squareup.domain.user.User
 import squareup.domain.user.UserRole
 import kotlin.uuid.Uuid
 
-internal fun contextOf(vararg participants: Participant): Map<Uuid, Participant> =
+fun contextOf(vararg participants: Participant): Map<Uuid, Participant> =
     participants.associateBy { it.getParticipantId() }
 
-internal fun createUser(participant: Participant, role: UserRole = UserRole.USER): User = User.Builder()
+fun createUser(participant: Participant, role: UserRole = UserRole.USER): User = User.Builder()
     .withEmail("${participant.getParticipantId()}@example.test")
     .withLogin("user${participant.getParticipantId()}")
     .withPassword("test-password-hash")
@@ -19,15 +19,15 @@ internal fun createUser(participant: Participant, role: UserRole = UserRole.USER
     .withRole(role)
     .build()
 
-internal fun registeredParticipant(firstName: String = "Anna"): Participant =
-    Participant.build(firstName, "Ivanova").also { createUser(it) }
+fun registeredParticipant(firstName: String = "Anna"): Participant =
+    createUser(Participant.build(firstName, "Ivanova")).getParticipant()
 
-internal fun createEvent(vararg participants: Participant): Event = Event.Builder()
+fun createEvent(vararg participants: Participant): Event = Event.Builder()
     .withName("Trip")
     .withParticipants(participants.toSet())
     .build()
 
-internal fun createExpense(
+fun createExpense(
     event: Event,
     payer: Participant,
     author: Participant,

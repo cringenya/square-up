@@ -6,10 +6,11 @@ import squareup.domain.user.Participant
 import kotlin.uuid.Uuid
 
 class Event private constructor(
-    private var name: String,
+    private val name: String,
     private val participants: MutableSet<Participant>,
     private val id : Uuid = Uuid.random(),
     expenseIds: List<Uuid>,
+    private val previous: Event? = null
 ) {
     private val expenseIds = expenseIds.toMutableList()
 
@@ -107,10 +108,12 @@ class Event private constructor(
         }
     }
 
-    fun update(name: String) {
+    fun update(name: String): Event {
         require(name.isNotBlank()) { "Name of event must not be blank." }
-        this.name = name.trim()
+        return Event(name.trim(), participants.toMutableSet(), id, expenseIds.toList(), this)
     }
+
+    fun replaces(other: Event): Boolean = this === other || previous?.replaces(other) == true
 
     fun getId(): Uuid = id
 

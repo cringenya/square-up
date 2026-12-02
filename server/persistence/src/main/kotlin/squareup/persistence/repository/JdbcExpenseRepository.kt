@@ -4,13 +4,11 @@ import squareup.application.repository.ExpenseRepository
 import squareup.domain.expense.Expense
 import squareup.domain.money.Money
 import squareup.persistence.JdbcOperations
-import squareup.persistence.checkIdentity
 import squareup.persistence.uuid
 import java.sql.ResultSet
-import kotlin.collections.iterator
 import kotlin.uuid.Uuid
 
-internal class JdbcExpenseRepository(
+class JdbcExpenseRepository(
     private val sql: JdbcOperations,
     private val participants: JdbcParticipantRepository,
     private val events: JdbcEventRepository
@@ -42,7 +40,8 @@ internal class JdbcExpenseRepository(
     override fun save(expense: Expense) {
         val id = expense.getId()
         sql.checkOpen()
-        checkIdentity(loaded, id, expense)
+        val cached = loaded[id]
+        check(cached == null || expense.replaces(cached)) { "Cannot save another instance with an already loaded id." }
         val count = sql.update(
             "INSERT INTO public.expenses (id, event_id, name, amount_kopecks, payer_id, author_id) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, amount_kopecks = EXCLUDED.amount_kopecks, payer_id = EXCLUDED.payer_id WHERE expenses.event_id = EXCLUDED.event_id AND expenses.author_id = EXCLUDED.author_id",
             listOf(id, expense.getEventId(), expense.getName(), expense.getAmount().kopeck.toLong(), expense.getPayerId(), expense.getAuthorId())

@@ -18,6 +18,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
+import kotlinx.coroutines.reactor.awaitSingle
 import squareup.api.clearAccountSession
 import squareup.api.configureAccountSessions
 import squareup.api.requireAccountSession
@@ -34,7 +35,7 @@ import squareup.application.user.UserService
 import squareup.application.user.UserUpdate
 import squareup.persistence.DatabaseConfig
 import squareup.persistence.JdbcDatabase
-import squareup.persistence.JdbcTransactionManager
+import squareup.persistence.JdbcReactiveTransactionManager
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -167,11 +168,11 @@ class AccountSessionHttpTest {
         configureAccountSessions(services.sessions, secureCookies)
         routing {
             post("/test/login") {
-                call.setAccountSession(services.accounts.login("admin", password), services.accounts)
+                call.setAccountSession(services.accounts.login("admin", password).awaitSingle(), services.accounts)
                 call.respondText("ok")
             }
             get("/test/me") {
-                call.respondText(services.users.current(call.requireAccountSession()).login)
+                call.respondText(services.users.current(call.requireAccountSession()).awaitSingle().login)
             }
             post("/test/logout") {
                 call.clearAccountSession(services.accounts)
@@ -179,8 +180,8 @@ class AccountSessionHttpTest {
             }
             post("/test/password") {
                 val session = call.requireAccountSession()
-                val user = services.users.current(session)
-                services.users.update(session, user.id, UserUpdate(password = changedPassword))
+                val user = services.users.current(session).awaitSingle()
+                services.users.update(session, user.id, UserUpdate(password = changedPassword)).awaitSingle()
                 call.respondText("ok")
             }
         }
@@ -193,15 +194,15 @@ class AccountSessionHttpTest {
     }
 
     private inner class Services(database: JdbcDatabase, val sessions: SessionManager = SessionManager()) {
-        private val transactions = JdbcTransactionManager(database)
+        private val transactions = JdbcReactiveTransactionManager(database)
         private val passwords = Pbkdf2PasswordHasher()
         val accounts = AccountService(transactions, passwords, sessions)
         val users = UserService(transactions, passwords, sessions, AccessPolicy(sessions))
         val adminId: String
 
         init {
-            accounts.bootstrapAdmin(AdminAccount("Admin", "Person", "admin@example.test", "admin", password))
-            adminId = accounts.login("admin", password).user.id.toString()
+            accounts.bootstrapAdmin(AdminAccount("Admin", "Person", "admin@example.test", "admin", password)).block()
+            adminId = requireNotNull(accounts.login("admin", password).block()).user.id.toString()
         }
     }
 

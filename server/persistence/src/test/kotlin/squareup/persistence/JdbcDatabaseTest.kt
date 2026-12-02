@@ -4,6 +4,7 @@ import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import org.flywaydb.core.api.FlywayException
 import java.sql.Connection
 import java.sql.SQLException
+import squareup.application.exception.ValidationFailure
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
@@ -16,6 +17,17 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class JdbcDatabaseTest {
+    @Test
+    fun `maps check and not null SQL states to validation failures`() {
+        withDatabase { database, _ ->
+            val manager = JdbcTransactionManager(database)
+            for (state in listOf("23514", "23502")) {
+                assertFailsWith<ValidationFailure> {
+                    manager.transaction { throw SQLException("constraint detail", state) }
+                }
+            }
+        }
+    }
     @Test
     fun `applies migrations before accepting transactions`() {
         withDatabase { database, _ ->

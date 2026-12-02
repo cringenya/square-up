@@ -7,7 +7,7 @@ import kotlin.uuid.Uuid
 import kotlin.uuid.toJavaUuid
 import kotlin.uuid.toKotlinUuid
 
-internal class JdbcOperations(private val connection: Connection) {
+class JdbcOperations(private val connection: Connection) {
     fun checkOpen() {
         check(!connection.isClosed) { "Repositories must be used inside their transaction." }
     }
@@ -71,10 +71,10 @@ internal class JdbcOperations(private val connection: Connection) {
     }
 }
 
-internal fun ResultSet.uuid(column: String): Uuid = getObject(column, java.util.UUID::class.java).toKotlinUuid()
+fun ResultSet.uuid(column: String): Uuid = getObject(column, java.util.UUID::class.java).toKotlinUuid()
 
-internal fun ResultSet.optionalUuid(column: String): Uuid? = getObject(column, java.util.UUID::class.java)?.toKotlinUuid()
+fun ResultSet.optionalUuid(column: String): Uuid? = getObject(column, java.util.UUID::class.java)?.toKotlinUuid()
 
-internal fun <T> checkIdentity(cache: Map<Uuid, T>, id: Uuid, entity: T) {
+fun <T> checkIdentity(cache: Map<Uuid, T>, id: Uuid, entity: T) {
     check(cache[id] == null || cache[id] === entity) { "Cannot save another instance with an already loaded id." }
 }

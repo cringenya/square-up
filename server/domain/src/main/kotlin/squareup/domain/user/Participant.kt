@@ -5,12 +5,13 @@ import squareup.domain.expense.Expense
 import kotlin.uuid.Uuid
 
 class Participant private constructor(
-    private var firstName: String,
-    private var lastName: String,
+    private val firstName: String,
+    private val lastName: String,
     private val participantId: Uuid = Uuid.random(),
-    private var userId: Uuid? = null,
+    private val userId: Uuid? = null,
     eventIds: Set<Uuid> = emptySet(),
-    expenseIds: Set<Uuid> = emptySet()
+    expenseIds: Set<Uuid> = emptySet(),
+    private val previous: Participant? = null
     ) {
     private val eventIds = eventIds.toMutableSet()
     private val expenseIds = expenseIds.toMutableSet()
@@ -48,15 +49,16 @@ class Participant private constructor(
         return userId ?: throw IllegalStateException("No User has registered as Participant $firstName $lastName.")
     }
 
-    fun linkUser(user: User) {
+    fun linkUser(user: User): Participant {
         require(user.getParticipantId() == participantId) { "User must reference this participant." }
         check(userId == null || userId == user.getId()) { "Participant is already linked to another user." }
-        this.userId = user.getId()
+        if (userId == user.getId()) return this
+        return Participant(firstName, lastName, participantId, user.getId(), eventIds, expenseIds, this)
     }
 
-    fun unlinkUser(userId: Uuid) {
+    fun unlinkUser(userId: Uuid): Participant {
         check(this.userId == userId) { "Participant must be linked to the deleted user." }
-        this.userId = null
+        return Participant(firstName, lastName, participantId, null, eventIds, expenseIds, this)
     }
 
     fun removeEventHistory(eventId: Uuid) {
@@ -86,12 +88,14 @@ class Participant private constructor(
         expenseIds.remove(expense.getId())
     }
 
-    fun updateName(firstName: String = this.firstName, lastName: String = this.lastName) {
+    fun updateName(firstName: String = this.firstName, lastName: String = this.lastName): Participant {
         require(firstName.isNotBlank()) { "Participant's first name must not be blank." }
         require(lastName.isNotBlank()) { "Participant's last name must not be blank." }
-        this.firstName = firstName
-        this.lastName = lastName
+        if (firstName == this.firstName && lastName == this.lastName) return this
+        return Participant(firstName, lastName, participantId, userId, eventIds, expenseIds, this)
     }
+
+    fun replaces(other: Participant): Boolean = this === other || previous?.replaces(other) == true
 
     fun getEventIds(): Set<Uuid> = eventIds.toSet()
 

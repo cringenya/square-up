@@ -12,25 +12,28 @@ import kotlin.uuid.Uuid
 class DomainOperationsTest {
     @Test
     fun userUpdateChangesOwnProfileAndCredentialsWithoutChangingIdentityOrHistory() {
-        val participant = Participant.build("Anna", "Ivanova")
-        val user = createUser(participant)
+        val user = createUser(Participant.build("Anna", "Ivanova"))
+        val participant = user.getParticipant()
         val event = createEvent(participant)
         val expense = createExpense(event, participant, participant, setOf(participant))
         val userId = user.getId()
+        val originalLogin = user.getLogin()
 
-        user.update("Maria", "Petrova", " NewLogin ", "new-password-hash")
+        val updated = user.update("Maria", "Petrova", " NewLogin ", "new-password-hash")
 
-        assertEquals("Maria", user.getFirstName())
-        assertEquals("Petrova", user.getLastName())
-        assertEquals("Maria", participant.getFirstName())
-        assertEquals("NewLogin", user.getLogin())
-        assertEquals("new-password-hash", user.getPasswordHash())
-        assertEquals(userId, user.getId())
+        assertEquals("Maria", updated.getFirstName())
+        assertEquals("Petrova", updated.getLastName())
+        assertEquals("Anna", participant.getFirstName())
+        assertEquals("Maria", updated.getParticipant().getFirstName())
+        assertEquals("NewLogin", updated.getLogin())
+        assertEquals("new-password-hash", updated.getPasswordHash())
+        assertEquals(originalLogin, user.getLogin())
+        assertEquals(userId, updated.getId())
         assertEquals(userId, participant.getUserId())
-        assertEquals(participant.getParticipantId(), user.getParticipantId())
+        assertEquals(participant.getParticipantId(), updated.getParticipantId())
         assertEquals(setOf(event.getId()), participant.getEventIds())
         assertEquals(setOf(expense.getId()), participant.getExpenseIds())
-        assertEquals(UserRole.USER, user.getRole())
+        assertEquals(UserRole.USER, updated.getRole())
     }
 
     @Test
@@ -39,14 +42,12 @@ class DomainOperationsTest {
         val user = createUser(participant)
         val passwordHash = user.getPasswordHash()
 
-        user.update(login = "ChangedLogin")
-        user.update(firstName = "Maria")
-        user.update()
+        val updated = user.update(login = "ChangedLogin").update(firstName = "Maria").update()
 
-        assertEquals("ChangedLogin", user.getLogin())
-        assertEquals("Maria", user.getFirstName())
-        assertEquals("Ivanova", user.getLastName())
-        assertEquals(passwordHash, user.getPasswordHash())
+        assertEquals("ChangedLogin", updated.getLogin())
+        assertEquals("Maria", updated.getFirstName())
+        assertEquals("Ivanova", updated.getLastName())
+        assertEquals(passwordHash, updated.getPasswordHash())
     }
 
     @Test
@@ -69,8 +70,8 @@ class DomainOperationsTest {
 
     @Test
     fun userRoleIsExplicitlyCreatedRestoredAndChanged() {
-        val participant = Participant.build("Anna", "Ivanova")
-        val user = createUser(participant, UserRole.ADMIN)
+        val user = createUser(Participant.build("Anna", "Ivanova"), UserRole.ADMIN)
+        val participant = user.getParticipant()
 
         val restored = User.Builder().restore(
             user.getEmail(), user.getLogin(), user.getPasswordHash(), participant, user.getId(), UserRole.ADMIN
@@ -79,8 +80,9 @@ class DomainOperationsTest {
         assertEquals(UserRole.ADMIN, restored.getRole())
         assertEquals(user.getId(), restored.getId())
         assertEquals(user.getId(), participant.getUserId())
-        restored.changeRole(UserRole.USER)
-        assertEquals(UserRole.USER, restored.getRole())
+        val changed = restored.changeRole(UserRole.USER)
+        assertEquals(UserRole.USER, changed.getRole())
+        assertEquals(UserRole.ADMIN, restored.getRole())
         assertEquals(UserRole.ADMIN, user.getRole())
     }
 
@@ -103,32 +105,48 @@ class DomainOperationsTest {
 
         assertEquals("Anna", participant.getFirstName())
         assertEquals("Ivanova", participant.getLastName())
-        participant.updateName(lastName = "Petrova")
+        val updated = participant.updateName(lastName = "Petrova")
         assertEquals("Anna", participant.getFirstName())
-        assertEquals("Petrova", participant.getLastName())
+        assertEquals("Ivanova", participant.getLastName())
+        assertEquals("Petrova", updated.getLastName())
     }
 
     @Test
     fun eventUpdatePreservesMembershipExpensesAndIdentity() {
-        val participant = Participant.build("Anna", "Ivanova")
-        createUser(participant)
+        val participant = createUser(Participant.build("Anna", "Ivanova")).getParticipant()
         val event = createEvent(participant)
         val expense = createExpense(event, participant, participant, setOf(participant))
         val eventId = event.getId()
 
-        event.update(" New trip ")
+        val updatedEvent = event.update(" New trip ")
         assertFailsWith<IllegalArgumentException> { event.update(" ") }
 
-        assertEquals("New trip", event.getName())
-        assertEquals(eventId, event.getId())
-        assertEquals(setOf(participant.getParticipantId()), event.getParticipantIds())
-        assertEquals(listOf(expense.getId()), event.getExpenseIds())
+        assertEquals("New trip", updatedEvent.getName())
+        assertEquals("Trip", event.getName())
+        assertEquals(eventId, updatedEvent.getId())
+        assertEquals(setOf(participant.getParticipantId()), updatedEvent.getParticipantIds())
+        assertEquals(listOf(expense.getId()), updatedEvent.getExpenseIds())
+    }
+
+    @Test
+    fun participantAndEventUpdatesKeepIndependentHistoryCollections() {
+        val participant = createUser(Participant.build("Anna", "Ivanova")).getParticipant()
+        val event = createEvent(participant)
+        val expense = createExpense(event, participant, participant, setOf(participant))
+        val updatedParticipant = participant.updateName(firstName = "Maria")
+        val updatedEvent = event.update("Updated trip")
+
+        event.removeExpense(expense, contextOf(participant))
+
+        assertEquals(setOf(expense.getId()), updatedParticipant.getExpenseIds())
+        assertTrue(participant.getExpenseIds().isEmpty())
+        assertEquals(listOf(expense.getId()), updatedEvent.getExpenseIds())
+        assertTrue(event.getExpenseIds().isEmpty())
     }
 
     @Test
     fun deletingExpenseClearsHistoryIncludingDepartedParticipants() {
-        val author = Participant.build("Anna", "Ivanova")
-        createUser(author)
+        val author = createUser(Participant.build("Anna", "Ivanova")).getParticipant()
         val payer = Participant.build("Pavel", "Petrov")
         val debtor = Participant.build("Maria", "Petrova")
         val event = createEvent(author, payer, debtor)
@@ -147,8 +165,7 @@ class DomainOperationsTest {
 
     @Test
     fun deletingOneExpensePreservesOtherExpensesAndHistory() {
-        val author = Participant.build("Anna", "Ivanova")
-        createUser(author)
+        val author = createUser(Participant.build("Anna", "Ivanova")).getParticipant()
         val guest = Participant.build("Pavel", "Petrov")
         val event = createEvent(author, guest)
         val removed = createExpense(event, author, author, setOf(guest))
@@ -163,8 +180,7 @@ class DomainOperationsTest {
 
     @Test
     fun invalidDeletionContextPreservesExpenseAndAllHistory() {
-        val author = Participant.build("Anna", "Ivanova")
-        createUser(author)
+        val author = createUser(Participant.build("Anna", "Ivanova")).getParticipant()
         val guest = Participant.build("Pavel", "Petrov")
         val outsider = Participant.build("Maria", "Petrova")
         val event = createEvent(author, guest)
@@ -186,8 +202,7 @@ class DomainOperationsTest {
 
     @Test
     fun deletingExpenseThroughAnotherEventIsRejected() {
-        val author = Participant.build("Anna", "Ivanova")
-        createUser(author)
+        val author = createUser(Participant.build("Anna", "Ivanova")).getParticipant()
         val event = createEvent(author)
         val anotherEvent = createEvent(author)
         val expense = createExpense(event, author, author, setOf(author))

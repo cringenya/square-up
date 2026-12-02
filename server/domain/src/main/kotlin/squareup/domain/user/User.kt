@@ -3,12 +3,13 @@ package squareup.domain.user
 import kotlin.uuid.Uuid
 
 class User private constructor(
-    private var email: String,
-    private var login: String,
-    private var passwordHash: String,
+    private val email: String,
+    private val login: String,
+    private val passwordHash: String,
     private val participant: Participant,
     private val userId: Uuid = Uuid.random(),
-    private var role: UserRole = UserRole.USER
+    private val role: UserRole = UserRole.USER,
+    private val previous: User? = null
 ) {
     class Builder {
         private var email: String = ""
@@ -49,8 +50,8 @@ class User private constructor(
             require (passwordHash.isNotBlank()) { "Password must not be blank." }
             val userParticipant = requireNotNull(participant) { "Participant must not be null." }
             val user = User(email, login, passwordHash, userParticipant, role = role)
-            userParticipant.linkUser(user)
-            return user
+            val linkedParticipant = userParticipant.linkUser(user)
+            return User(email, login, passwordHash, linkedParticipant, user.getId(), role)
         }
 
         fun restore(
@@ -73,6 +74,8 @@ class User private constructor(
     fun getParticipantId(): Uuid {
         return participant.getParticipantId()
     }
+
+    fun getParticipant(): Participant = participant
 
     fun getId(): Uuid {
         return userId
@@ -99,19 +102,19 @@ class User private constructor(
         lastName: String = participant.getLastName(),
         login: String = this.login,
         passwordHash: String = this.passwordHash
-    ) {
+    ): User {
         require(login.isNotBlank()) { "Login must not be blank." }
         require(passwordHash.isNotBlank()) { "Password must not be blank." }
         val updatedLogin = login.trim()
         val updatedPasswordHash = passwordHash.trim()
 
-        participant.updateName(firstName, lastName)
-        this.login = updatedLogin
-        this.passwordHash = updatedPasswordHash
+        val updatedParticipant = participant.updateName(firstName, lastName)
+        return User(email, updatedLogin, updatedPasswordHash, updatedParticipant, userId, role, this)
     }
 
-    fun changeRole(role: UserRole) {
-        this.role = role
+    fun changeRole(role: UserRole): User {
+        return User(email, login, passwordHash, participant, userId, role, this)
     }
 
+    fun replaces(other: User): Boolean = this === other || previous?.replaces(other) == true
 }

@@ -13,19 +13,31 @@ import squareup.application.security.SessionManager
 import squareup.application.user.UserService
 import squareup.persistence.DatabaseConfig
 import squareup.persistence.JdbcDatabase
-import squareup.persistence.JdbcTransactionManager
+import squareup.persistence.JdbcReactiveTransactionManager
+import squareup.persistence.R2dbcDatabase
+import reactor.core.publisher.Mono
+import reactor.core.scheduler.Schedulers
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
-class ServerRuntime(databaseConfig: DatabaseConfig, admin: AdminAccount?, sessionLifetime: Duration = Duration.ofHours(1)) : AutoCloseable {
+enum class StorageMode { R2DBC, JDBC }
+
+class ServerRuntime(databaseConfig: DatabaseConfig, admin: AdminAccount?, sessionLifetime: Duration = Duration.ofHours(1), storageMode: StorageMode = StorageMode.R2DBC) : AutoCloseable {
     val sessions = SessionManager(sessionLifetime)
-    private val database = JdbcDatabase(databaseConfig)
+    private val database = when (storageMode) {
+        StorageMode.R2DBC -> R2dbcDatabase(databaseConfig)
+        StorageMode.JDBC -> JdbcDatabase(databaseConfig)
+    }
     private val closed = AtomicBoolean(false)
     val services: ApiServices
 
     init {
         try {
-            val transactions = JdbcTransactionManager(database)
+            val transactions = when (val database = database) {
+                is R2dbcDatabase -> database
+                is JdbcDatabase -> JdbcReactiveTransactionManager(database)
+                else -> error("Unknown database implementation.")
+            }
             val passwords = Pbkdf2PasswordHasher()
             val access = AccessPolicy(sessions)
             services = ApiServices(
@@ -35,17 +47,21 @@ class ServerRuntime(databaseConfig: DatabaseConfig, admin: AdminAccount?, sessio
                 EventService(transactions, access),
                 ExpenseService(transactions, access)
             )
-            services.accounts.bootstrapAdmin(admin)
+            services.accounts.bootstrapAdmin(admin).block()
         } catch (failure: Throwable) {
             close()
             throw failure
         }
     }
 
-    fun checkHealth() {
-        database.transaction { connection ->
-            if (!connection.isValid(2)) throw StorageFailure()
-        }
+    fun checkHealth(): Mono<Unit> = when (val database = database) {
+        is R2dbcDatabase -> database.checkHealth()
+        is JdbcDatabase -> Mono.fromCallable {
+            database.transaction { connection ->
+                if (!connection.isValid(2)) throw StorageFailure()
+            }
+        }.subscribeOn(Schedulers.boundedElastic())
+        else -> error("Unknown database implementation.")
     }
 
     override fun close() {

@@ -16,8 +16,8 @@ data class ParticipantResponse(val id: String, val firstName: String, val lastNa
 @Serializable
 data class EventParticipantResponse(val id: String, val firstName: String, val lastName: String, val registered: Boolean)
 
-internal fun ParticipantProfile.toResponse(): ParticipantResponse = ParticipantResponse(
+fun ParticipantProfile.toResponse(): ParticipantResponse = ParticipantResponse(
     id.toString(), firstName, lastName, userId?.toString(), eventIds.mapTo(mutableSetOf()) { it.toString() }, expenseIds.mapTo(mutableSetOf()) { it.toString() }
 )
 
-internal fun EventParticipant.toResponse(): EventParticipantResponse = EventParticipantResponse(id.toString(), firstName, lastName, registered)
+fun EventParticipant.toResponse(): EventParticipantResponse = EventParticipantResponse(id.toString(), firstName, lastName, registered)

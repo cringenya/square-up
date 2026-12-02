@@ -21,6 +21,7 @@ kotlin {
 dependencies {
     implementation(project(":application"))
     implementation(libs.postgresql)
+    implementation(libs.r2dbc.postgresql)
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)
     implementation(libs.hikari)

@@ -69,8 +69,9 @@ class JdbcRepositoryTest {
                 assertSame(user, repositories.users.findAll().single())
                 val participant = assertNotNull(repositories.participants.findById(fixture.author))
                 assertSame(participant, repositories.participants.findAll().single { it.getParticipantId() == fixture.author })
-                participant.updateName(firstName = "Changed")
-                assertEquals("Changed", user.getFirstName())
+                val updatedParticipant = participant.updateName(firstName = "Changed")
+                assertEquals("Changed", updatedParticipant.getFirstName())
+                assertEquals("Author", user.getFirstName())
                 val event = assertNotNull(repositories.events.findById(fixture.event))
                 assertSame(event, repositories.events.findAll().single())
                 assertSame(event, repositories.events.findByParticipantId(fixture.author).single())
@@ -97,18 +98,17 @@ class JdbcRepositoryTest {
             val fixture = manager.transaction(::saveFixture)
             val updatedShares = manager.transaction { repositories ->
                 val user = assertNotNull(repositories.users.findById(fixture.user))
-                user.update(firstName = "New", lastName = "Name", login = "changed", passwordHash = "new-hash")
-                user.changeRole(UserRole.USER)
-                repositories.users.save(user)
-                repositories.participants.save(assertNotNull(repositories.participants.findById(fixture.author)))
+                val updatedUser = user.update(firstName = "New", lastName = "Name", login = "changed", passwordHash = "new-hash")
+                    .changeRole(UserRole.USER)
+                repositories.users.save(updatedUser)
+                repositories.participants.save(updatedUser.getParticipant())
                 val event = assertNotNull(repositories.events.findById(fixture.event))
-                event.update("Updated trip")
-                repositories.events.save(event)
+                repositories.events.save(event.update("Updated trip"))
                 val expense = assertNotNull(repositories.expenses.findById(fixture.expense))
                 val context = fixture.participantIds.associateWith { assertNotNull(repositories.participants.findById(it)) }
-                expense.update("Dinner", Money(203u), fixture.replacement, setOf(fixture.debtor, fixture.replacement), context)
-                repositories.expenses.save(expense)
-                expense.getShares()
+                val updatedExpense = expense.update("Dinner", Money(203u), fixture.replacement, setOf(fixture.debtor, fixture.replacement), context)
+                repositories.expenses.save(updatedExpense)
+                updatedExpense.getShares()
             }
             manager.transaction { repositories ->
                 val user = assertNotNull(repositories.users.findByLogin("changed"))
@@ -141,8 +141,7 @@ class JdbcRepositoryTest {
                 event.removeParticipant(assertNotNull(repositories.participants.findById(fixture.debtor)))
                 repositories.events.save(event)
                 val expense = assertNotNull(repositories.expenses.findById(fixture.expense))
-                expense.update(amount = Money(202u))
-                repositories.expenses.save(expense)
+                repositories.expenses.save(expense.update(amount = Money(202u)))
             }
             manager.transaction { repositories ->
                 val event = assertNotNull(repositories.events.findById(fixture.event))
@@ -186,10 +185,10 @@ class JdbcRepositoryTest {
             val fixture = manager.transaction(::saveFixture)
             val shares = manager.transaction { repositories ->
                 val expense = assertNotNull(repositories.expenses.findById(fixture.expense))
-                expense.update(amount = Money(UInt.MAX_VALUE))
-                repositories.expenses.save(expense)
-                repositories.expenses.save(expense)
-                expense.getShares()
+                val updatedExpense = expense.update(amount = Money(UInt.MAX_VALUE))
+                repositories.expenses.save(updatedExpense)
+                repositories.expenses.save(updatedExpense)
+                updatedExpense.getShares()
             }
             repeat(2) {
                 manager.transaction { repositories ->
@@ -303,11 +302,14 @@ class JdbcRepositoryTest {
             val fixture = manager.transaction(::saveFixture)
             manager.transaction { repositories ->
                 val payer = assertNotNull(repositories.participants.findById(fixture.payer))
-                repositories.users.save(buildUser(payer, "payer"))
+                val payerUser = buildUser(payer, "payer")
+                repositories.participants.save(payerUser.getParticipant())
+                repositories.users.save(payerUser)
                 val author = assertNotNull(repositories.participants.findById(fixture.author))
                 assertTrue(repositories.users.delete(fixture.user))
-                assertFalse(author.hasUserId())
-                assertSame(author, repositories.participants.findById(fixture.author))
+                val unlinked = assertNotNull(repositories.participants.findById(fixture.author))
+                assertFalse(unlinked.hasUserId())
+                assertEquals(author.getParticipantId(), unlinked.getParticipantId())
                 assertEquals(setOf(fixture.event), author.getEventIds())
                 assertEquals(setOf(fixture.expense), author.getExpenseIds())
                 assertNull(repositories.users.findById(fixture.user))
@@ -359,8 +361,7 @@ class JdbcRepositoryTest {
             assertEquals("Value is already in use.", assertFailsWith<ConflictFailure> {
                 manager.transaction { repositories ->
                     val event = assertNotNull(repositories.events.findById(fixture.event))
-                    event.update("Must roll back")
-                    repositories.events.save(event)
+                    repositories.events.save(event.update("Must roll back"))
                     val participant = assertNotNull(repositories.participants.findById(fixture.replacement))
                     repositories.users.save(buildUser(participant, fixture.login))
                 }
@@ -405,8 +406,12 @@ class JdbcRepositoryTest {
                 assertFailsWith<IllegalStateException> {
                     manager.transaction { repositories ->
                         val participants = fixture.participantIds.associateWith { assertNotNull(repositories.participants.findById(it)) }
-                        val author = if (changeEvent) participants.getValue(fixture.author) else participants.getValue(fixture.replacement)
-                        if (!changeEvent) repositories.users.save(buildUser(author, "new-author"))
+                        val author = if (changeEvent) participants.getValue(fixture.author) else {
+                            val user = buildUser(participants.getValue(fixture.replacement), "new-author")
+                            repositories.participants.save(user.getParticipant())
+                            repositories.users.save(user)
+                            user.getParticipant()
+                        }
                         val event = if (changeEvent) {
                             Event.Builder().withName("Another").withParticipants(participants.values.toSet()).build().also { repositories.events.save(it) }
                         } else {
@@ -455,16 +460,16 @@ class JdbcRepositoryTest {
 
     @Test
     fun `unlink and event history cleanup preserve unrelated participant state`() {
-        val participant = Participant.build("First", "Last")
-        val user = buildUser(participant, "name")
+        val user = buildUser(Participant.build("First", "Last"), "name")
+        val participant = user.getParticipant()
         val event = Event.Builder().withName("Event").addParticipant(participant).build()
         assertFailsWith<IllegalStateException> { participant.unlinkUser(Uuid.random()) }
         assertEquals(user.getId(), participant.getUserId())
         participant.removeEventHistory(Uuid.random())
         assertEquals(setOf(event.getId()), participant.getEventIds())
-        participant.unlinkUser(user.getId())
-        assertFalse(participant.hasUserId())
-        assertEquals("First", participant.getFirstName())
+        val unlinked = participant.unlinkUser(user.getId())
+        assertFalse(unlinked.hasUserId())
+        assertEquals("First", unlinked.getFirstName())
         participant.removeEventHistory(event.getId())
         participant.removeEventHistory(event.getId())
         assertTrue(participant.getEventIds().isEmpty())
@@ -478,8 +483,7 @@ class JdbcRepositoryTest {
                 val event = assertNotNull(first.events.findById(fixture.event))
                 manager.transaction { second ->
                     val expense = assertNotNull(second.expenses.findById(fixture.expense))
-                    expense.update(amount = Money(202u))
-                    second.expenses.save(expense)
+                    second.expenses.save(expense.update(amount = Money(202u)))
                 }
                 val expenses = first.expenses.findByEventId(event.getId())
                 assertEquals(Money(101u), expenses.single().getAmount())
@@ -507,8 +511,7 @@ class JdbcRepositoryTest {
                         val participant = assertNotNull(repositories.participants.findById(fixture.author))
                         read.countDown()
                         check(release.await(10, TimeUnit.SECONDS)) { "Concurrent edit timed out." }
-                        participant.updateName(firstName = "First")
-                        repositories.participants.save(participant)
+                        repositories.participants.save(participant.updateName(firstName = "First"))
                     }
                     committed.countDown()
                 }
@@ -518,8 +521,7 @@ class JdbcRepositoryTest {
                         val participant = assertNotNull(repositories.participants.findById(fixture.author))
                         read.countDown()
                         check(committed.await(10, TimeUnit.SECONDS)) { "Concurrent edit timed out." }
-                        participant.updateName(firstName = "Second")
-                        repositories.participants.save(participant)
+                        repositories.participants.save(participant.updateName(firstName = "Second"))
                     }
                 }
                 assertTrue(read.await(10, TimeUnit.SECONDS))
@@ -566,12 +568,13 @@ class JdbcRepositoryTest {
     }
 
     private fun saveFixture(repositories: Repositories): Fixture {
-        val author = Participant.build("Author", "Person")
+        val initialAuthor = Participant.build("Author", "Person")
         val payer = Participant.build("Payer", "Guest")
         val debtor = Participant.build("Debtor", "Guest")
         val replacement = Participant.build("Another", "Guest")
         val login = "author${Uuid.random()}"
-        val user = buildUser(author, login).also { it.changeRole(UserRole.ADMIN) }
+        val user = buildUser(initialAuthor, login).changeRole(UserRole.ADMIN)
+        val author = user.getParticipant()
         val participants = setOf(author, payer, debtor, replacement)
         val event = Event.Builder().withName("Trip").withParticipants(participants).build()
         val expense = Expense.Builder().withName("Lunch").withAmount(Money(101u))

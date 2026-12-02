@@ -15,8 +15,8 @@ import kotlin.uuid.Uuid
 class DomainScenarioTest {
     @Test
     fun linkingTheSameUserKeepsTheOriginalLink() {
-        val participant = Participant.build("Anna", "Ivanova")
-        val user = createUser(participant)
+        val user = createUser(Participant.build("Anna", "Ivanova"))
+        val participant = user.getParticipant()
 
         participant.linkUser(user)
 
@@ -26,8 +26,8 @@ class DomainScenarioTest {
 
     @Test
     fun creatingAnotherUserForOccupiedParticipantPreservesTheOriginalLink() {
-        val participant = Participant.build("Anna", "Ivanova")
-        val user = createUser(participant)
+        val user = createUser(Participant.build("Anna", "Ivanova"))
+        val participant = user.getParticipant()
 
         val failure = assertFailsWith<IllegalStateException> { createUser(participant) }
 
@@ -39,8 +39,8 @@ class DomainScenarioTest {
     @Test
     fun linkingUserOfAnotherParticipantIsRejectedWithoutChangingTheTarget() {
         val participant = Participant.build("Anna", "Ivanova")
-        val otherParticipant = Participant.build("Pavel", "Petrov")
-        val user = createUser(otherParticipant)
+        val user = createUser(Participant.build("Pavel", "Petrov"))
+        val otherParticipant = user.getParticipant()
 
         assertFailsWith<IllegalArgumentException> { participant.linkUser(user) }
 
@@ -285,9 +285,7 @@ class DomainScenarioTest {
         val author = registeredParticipant("Anna")
         val guest = Participant.build("Pavel", "Petrov")
         val event = createEvent(author, guest)
-        val expense = createExpense(event, author, author, setOf(author))
-
-        expense.addDebtor(guest)
+        val expense = createExpense(event, author, author, setOf(author)).addDebtor(guest)
 
         assertEquals(setOf(author.getParticipantId(), guest.getParticipantId()), expense.getDebtorIds())
         assertEquals(setOf(Money(50u)), expense.getShares().values.toSet())

@@ -1,6 +1,7 @@
 package squareup.persistence
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
+import org.flywaydb.core.api.FlywayException
 import org.postgresql.util.PSQLException
 import java.sql.Connection
 import java.sql.ResultSet
@@ -262,9 +263,23 @@ class SchemaMigrationTest {
                 assertEquals(listOf(3L), query(database, "SELECT count(1) FROM public.event_participants WHERE event_id = ? AND active", listOf(fixture.event)) {
                     it.getLong(1)
                 })
-                assertEquals(listOf("1"), query(database, "SELECT version FROM public.flyway_schema_history WHERE success") {
+                assertEquals(listOf("1", "2", "3"), query(database, "SELECT version FROM public.flyway_schema_history WHERE success") {
                     it.getString(1)
                 })
+            }
+        }
+    }
+
+    @Test
+    fun `keeps legacy V1 history and data without rewriting it`() {
+        EmbeddedPostgres.start().use { postgres ->
+            val legacy = DatabaseConfig(postgres.getJdbcUrl("postgres", "postgres"), "postgres", "",
+                listOf("classpath:db/legacy"))
+            val fixture = JdbcDatabase(legacy).use { createFixture(it) }
+            assertFailsWith<FlywayException> { JdbcDatabase(config(postgres)) }
+            JdbcDatabase(legacy).use { database ->
+                assertEquals(listOf("1"), query(database, "SELECT version FROM public.flyway_schema_history WHERE success") { it.getString(1) })
+                assertEquals(listOf(1L, 100L), storedShares(database, fixture.expense))
             }
         }
     }

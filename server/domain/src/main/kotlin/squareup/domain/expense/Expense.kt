@@ -6,15 +6,16 @@ import squareup.domain.user.Participant
 import kotlin.uuid.Uuid
 
 class Expense private constructor(
-    private var name: String,
-    private var amount: Money,
-    private var payerId: Uuid,
-    private var debtorIds: Set<Uuid>,
+    private val name: String,
+    private val amount: Money,
+    private val payerId: Uuid,
+    private val debtorIds: Set<Uuid>,
     private val authorId: Uuid,
     private val event: Event,
-    private var shares: Map<Uuid, Money>,
+    private val shares: Map<Uuid, Money>,
     hasRegisteredParticipant: Boolean,
     private val expenseId: Uuid = Uuid.random(),
+    private val previous: Expense? = null
     ) {
 
     companion object {
@@ -159,7 +160,7 @@ class Expense private constructor(
         payerId: Uuid = this.payerId,
         debtorIds: Set<Uuid> = this.debtorIds,
         participants: Map<Uuid, Participant> = emptyMap()
-    ) {
+    ): Expense {
         validateFields(name, amount, debtorIds)
 
         val debtorsChanged = debtorIds != this.debtorIds
@@ -176,16 +177,14 @@ class Expense private constructor(
             emptyMap()
         }
 
-        if (amount != this.amount || debtorsChanged) {
-            updateShares(amount, updatedDebtorIds)
-        }
-
-        this.name = name
-        this.payerId = payerId
+        val updatedShares = if (amount != this.amount || debtorsChanged) calculateShares(amount, updatedDebtorIds) else shares
+        val updated = Expense(name, amount, payerId, updatedDebtorIds.toSet(), authorId, event,
+            updatedShares.toMap(), true, expenseId, this)
 
         for (participant in affectedParticipants.values) {
-            participant.updateExpenseHistory(this)
+            participant.updateExpenseHistory(updated)
         }
+        return updated
     }
 
     private fun validateFields(name: String, amount: Money, debtorIds: Set<Uuid>) {
@@ -242,19 +241,17 @@ class Expense private constructor(
         }
     }
 
-    private fun updateShares(amount: Money, debtorIds: Set<Uuid>) {
-        val updatedShares = calculateShares(amount, debtorIds)
-        this.amount = amount
-        this.debtorIds = debtorIds
-        shares = updatedShares
-    }
-
-    fun addDebtor(debtor: Participant) {
+    fun addDebtor(debtor: Participant): Expense {
         require(event.hasParticipant(debtor)) { "Debtor of expense must be in event." }
         val debtorId = debtor.getParticipantId()
-        if (debtorId in debtorIds) return
+        if (debtorId in debtorIds) return this
 
-        updateShares(amount, debtorIds + debtorId)
-        debtor.addExpense(this)
+        val updatedDebtorIds = debtorIds + debtorId
+        val updated = Expense(name, amount, payerId, updatedDebtorIds, authorId, event,
+            calculateShares(amount, updatedDebtorIds), true, expenseId, this)
+        debtor.addExpense(updated)
+        return updated
     }
+
+    fun replaces(other: Expense): Boolean = this === other || previous?.replaces(other) == true
 }

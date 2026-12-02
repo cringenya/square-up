@@ -22,11 +22,11 @@ data class TransferResponse(val fromParticipantId: String, val toParticipantId: 
 @Serializable
 data class CalculationResponse(val eventId: String, val balances: List<BalanceResponse>, val transfers: List<TransferResponse>)
 
-internal fun EventProfile.toResponse(): EventResponse = EventResponse(
+fun EventProfile.toResponse(): EventResponse = EventResponse(
     id.toString(), name, participantIds.mapTo(mutableSetOf()) { it.toString() }, expenseIds.map { it.toString() }
 )
 
-internal fun Settlement.toResponse(): CalculationResponse = CalculationResponse(
+fun Settlement.toResponse(): CalculationResponse = CalculationResponse(
     eventId.toString(), balances.map { BalanceResponse(it.participantId.toString(), it.paidKopecks, it.shareKopecks, it.debtKopecks) },
     transfers.map { TransferResponse(it.fromParticipantId.toString(), it.toParticipantId.toString(), it.amountKopecks) }
 )

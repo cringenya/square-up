@@ -19,6 +19,13 @@ class ServerConfigurationTest {
         assertTrue(config.secureCookies)
         assertEquals("INFO", config.logLevel)
         assertEquals(database.getValue("DB_URL"), config.database.jdbcUrl)
+        assertEquals(listOf("classpath:db/migration"), config.database.migrationLocations)
+    }
+
+    @Test
+    fun `selects legacy migration history explicitly`() {
+        val config = ServerConfiguration.fromEnvironment(database + ("DB_MIGRATIONS" to "legacy"))
+        assertEquals(listOf("classpath:db/legacy"), config.database.migrationLocations)
     }
 
     @Test
@@ -34,7 +41,7 @@ class ServerConfigurationTest {
     @Test
     fun `rejects missing secrets and invalid configuration values`() {
         for (key in database.keys) assertFailsWith<IllegalArgumentException> { ServerConfiguration.fromEnvironment(database - key) }
-        for ((key, value) in listOf("SERVER_HOST" to " ", "SERVER_PORT" to "0", "SERVER_PORT" to "65536", "SERVER_PORT" to "text", "SESSION_SECONDS" to "-1", "SESSION_SECONDS" to "text", "COOKIE_SECURE" to "yes", "LOG_LEVEL" to "UNKNOWN")) {
+        for ((key, value) in listOf("SERVER_HOST" to " ", "SERVER_PORT" to "0", "SERVER_PORT" to "65536", "SERVER_PORT" to "text", "SESSION_SECONDS" to "-1", "SESSION_SECONDS" to "text", "COOKIE_SECURE" to "yes", "LOG_LEVEL" to "UNKNOWN", "DB_MIGRATIONS" to "unknown")) {
             assertFailsWith<IllegalArgumentException> { ServerConfiguration.fromEnvironment(database + (key to value)) }
         }
     }

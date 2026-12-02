@@ -21,4 +21,4 @@ data class RoleRequest(val role: String)
 @Serializable
 data class UserResponse(val id: String, val participantId: String, val firstName: String, val lastName: String, val email: String, val login: String, val role: String)
 
-internal fun UserProfile.toResponse(): UserResponse = UserResponse(id.toString(), participantId.toString(), firstName, lastName, email, login, role.name)
+fun UserProfile.toResponse(): UserResponse = UserResponse(id.toString(), participantId.toString(), firstName, lastName, email, login, role.name)
