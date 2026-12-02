@@ -21,4 +21,12 @@ kotlin {
 
 dependencies {
     api(project(":domain"))
+    api(libs.coroutines.reactor)
+    testImplementation(libs.kotlin.test)
+    testRuntimeOnly(libs.junit.engine)
+    testRuntimeOnly(libs.junit.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
