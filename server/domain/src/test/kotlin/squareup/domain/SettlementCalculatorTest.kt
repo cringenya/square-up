@@ -131,8 +131,14 @@ class SettlementCalculatorTest {
         val author = registeredParticipant()
         val event = createEvent(author)
         val extra = Expense.Builder().restore(
-            "Extra", Money(100u), author, setOf(author), author, event,
-            mapOf(author.getParticipantId() to Money(100u)), Uuid.random()
+            "Extra",
+            Money(100u),
+            author,
+            setOf(author),
+            author,
+            event,
+            mapOf(author.getParticipantId() to Money(100u)),
+            Uuid.random(),
         )
 
         assertFailsWith<IllegalArgumentException> { calculator.calculateBalances(event, listOf(extra)) }
@@ -155,17 +161,31 @@ class SettlementCalculatorTest {
             Balance(id(1), 0L, 70L),
             Balance(id(2), 0L, 30L),
             Balance(id(3), 60L, 0L),
-            Balance(id(4), 40L, 0L)
+            Balance(id(4), 40L, 0L),
         )
         val expected = listOf(
             Transfer(id(1), id(3), 60L),
             Transfer(id(1), id(4), 10L),
-            Transfer(id(2), id(4), 30L)
+            Transfer(id(2), id(4), 30L),
         )
 
         assertEquals(expected, calculator.calculateTransfers(balances))
         assertEquals(expected, calculator.calculateTransfers(balances.reversed()))
         assertFullySettled(balances, expected)
+    }
+
+    @Test
+    fun matchingExactAmountsKeepsEachPaymentInOneTransfer() {
+        val balances = listOf(
+            Balance(id(1), 0L, 70L),
+            Balance(id(2), 0L, 30L),
+            Balance(id(3), 30L, 0L),
+            Balance(id(4), 70L, 0L),
+        )
+        assertEquals(
+            listOf(Transfer(id(1), id(4), 70L), Transfer(id(2), id(3), 30L)),
+            calculator.calculateTransfers(balances),
+        )
     }
 
     @Test
@@ -190,11 +210,13 @@ class SettlementCalculatorTest {
 
         assertEquals(listOf(Transfer(id(2), id(1), Long.MAX_VALUE)), calculator.calculateTransfers(balances))
         assertFailsWith<ArithmeticException> {
-            calculator.calculateTransfers(listOf(
-                Balance(id(1), Long.MAX_VALUE, 0L),
-                Balance(id(2), 1L, Long.MAX_VALUE),
-                Balance(id(3), 0L, 1L)
-            ))
+            calculator.calculateTransfers(
+                listOf(
+                    Balance(id(1), Long.MAX_VALUE, 0L),
+                    Balance(id(2), 1L, Long.MAX_VALUE),
+                    Balance(id(3), 0L, 1L),
+                ),
+            )
         }
     }
 
@@ -213,7 +235,7 @@ class SettlementCalculatorTest {
             Balance(id(1), 150L, 20L),
             Balance(id(2), 30L, 20L),
             Balance(id(3), 0L, 50L),
-            Balance(id(4), 0L, 90L)
+            Balance(id(4), 0L, 90L),
         )
         val original = balances.toList()
 
@@ -242,10 +264,12 @@ class SettlementCalculatorTest {
         val remaining = balances.associate { it.participantId to it.debtKopecks }.toMutableMap()
         for (transfer in transfers) {
             remaining[transfer.fromParticipantId] = Math.addExact(
-                remaining.getValue(transfer.fromParticipantId), transfer.amountKopecks
+                remaining.getValue(transfer.fromParticipantId),
+                transfer.amountKopecks,
             )
             remaining[transfer.toParticipantId] = Math.subtractExact(
-                remaining.getValue(transfer.toParticipantId), transfer.amountKopecks
+                remaining.getValue(transfer.toParticipantId),
+                transfer.amountKopecks,
             )
         }
         assertTrue(remaining.values.all { it == 0L })
@@ -253,5 +277,4 @@ class SettlementCalculatorTest {
     }
 
     private fun id(value: Int): Uuid = Uuid.parse("00000000-0000-0000-0000-${value.toString().padStart(12, '0')}")
-
 }

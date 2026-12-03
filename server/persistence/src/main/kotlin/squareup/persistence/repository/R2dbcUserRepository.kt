@@ -13,7 +13,7 @@ import kotlin.uuid.Uuid
 
 class R2dbcUserRepository(
     private val sql: R2dbcOperations,
-    private val participants: R2dbcParticipantRepository
+    private val participants: R2dbcParticipantRepository,
 ) : ReactiveUserRepository {
     private val loaded = mutableMapOf<Uuid, User>()
     private val select = "SELECT id, participant_id, email, login, password_hash, role FROM public.users"
@@ -22,8 +22,7 @@ class R2dbcUserRepository(
         loaded[id] ?: sql.queryOne("$select WHERE id = ?", listOf(id)).flatMap(::restore).awaitSingleOrNull()
     }
 
-    override fun findByLogin(login: String): Mono<User> =
-        sql.queryOne("$select WHERE login = ?", listOf(login)).flatMap(::restore)
+    override fun findByLogin(login: String): Mono<User> = sql.queryOne("$select WHERE login = ?", listOf(login)).flatMap(::restore)
 
     override fun findAll(): Mono<List<User>> = mono {
         sql.query("$select ORDER BY id").awaitSingle().map { restore(it).awaitSingle() }
@@ -35,7 +34,7 @@ class R2dbcUserRepository(
         check(cached == null || user.replaces(cached)) { "Cannot save another instance with an already loaded id." }
         val count = sql.update(
             "INSERT INTO public.users (id, participant_id, email, login, password_hash, role) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, login = EXCLUDED.login, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role WHERE users.participant_id = EXCLUDED.participant_id",
-            listOf(id, user.getParticipantId(), user.getEmail(), user.getLogin(), user.getPasswordHash(), user.getRole().name)
+            listOf(id, user.getParticipantId(), user.getEmail(), user.getLogin(), user.getPasswordHash(), user.getRole().name),
         ).awaitSingle()
         check(count == 1) { "Cannot change user's participant." }
         loaded[id] = user
@@ -57,8 +56,12 @@ class R2dbcUserRepository(
                 "Cannot restore user with missing participant."
             }
             User.Builder().restore(
-                row.string("email"), row.string("login"), row.string("password_hash"), participant, id,
-                UserRole.valueOf(row.string("role"))
+                row.string("email"),
+                row.string("login"),
+                row.string("password_hash"),
+                participant,
+                id,
+                UserRole.valueOf(row.string("role")),
             ).also { loaded[id] = it }
         }
     }

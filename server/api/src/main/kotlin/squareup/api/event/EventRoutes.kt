@@ -1,6 +1,5 @@
 package squareup.api.event
 
-import kotlinx.coroutines.reactor.awaitSingle
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -11,6 +10,7 @@ import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
+import kotlinx.coroutines.reactor.awaitSingle
 import squareup.api.ApiServices
 import squareup.api.expense.CreateExpenseRequest
 import squareup.api.expense.toResponse
@@ -19,11 +19,14 @@ import squareup.api.http.parseMoney
 import squareup.api.http.pathId
 import squareup.api.participant.CreateParticipantRequest
 import squareup.api.participant.toResponse
+import squareup.api.project.projectRoutes
+import squareup.api.project.toResponse
 import squareup.api.requireAccountSession
 import squareup.application.expense.ExpenseCreation
 
 fun Route.eventRoutes(services: ApiServices) {
     route("/events") {
+        projectRoutes(services)
         get {
             val session = call.requireAccountSession()
             call.respond(services.events.findAll(session).awaitSingle().map { it.toResponse() })
@@ -83,13 +86,25 @@ fun Route.eventRoutes(services: ApiServices) {
             val session = call.requireAccountSession()
             val id = call.pathId("eventId")
             val request = call.receive<CreateExpenseRequest>()
-            val expense = services.expenses.create(session, id, ExpenseCreation(request.name, parseMoney(request.amountKopecks), parseId(request.payerId), request.debtorIds.mapTo(mutableSetOf(), ::parseId))).awaitSingle()
+            val expense = services.expenses.create(
+                session,
+                id,
+                ExpenseCreation(
+                    request.name,
+                    parseMoney(request.amountKopecks),
+                    parseId(request.payerId),
+                    request.debtorIds.takeIf { it.isNotEmpty() }?.map(::parseId)?.toSet(),
+                    request.split,
+                    request.activityId?.let(::parseId),
+                    request.clientId?.let(::parseId),
+                ),
+            ).awaitSingle()
             call.respond(HttpStatusCode.Created, expense.toResponse())
         }
         get("/{eventId}/calculation") {
             val session = call.requireAccountSession()
             val id = call.pathId("eventId")
-            call.respond(services.events.settlement(session, id).awaitSingle().toResponse())
+            call.respond(services.settlements.preview(session, id).awaitSingle().toResponse())
         }
     }
 }

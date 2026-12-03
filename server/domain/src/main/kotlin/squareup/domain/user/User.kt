@@ -9,7 +9,7 @@ class User private constructor(
     private val participant: Participant,
     private val userId: Uuid = Uuid.random(),
     private val role: UserRole = UserRole.USER,
-    private val previous: User? = null
+    private val previous: User? = null,
 ) {
     class Builder {
         private var email: String = ""
@@ -19,17 +19,17 @@ class User private constructor(
         private var role: UserRole = UserRole.USER
 
         fun withEmail(email: String): Builder {
-            require (email.isNotBlank() && email.trim().matches(Regex("""^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$"""))) { "Email must not be blank and must be of valid email format." }
+            require(email.isNotBlank() && email.trim().matches(Regex("""^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$"""))) { "Email must not be blank and must be of valid email format." }
             this.email = email.trim()
             return this
         }
         fun withLogin(login: String): Builder {
-            require (login.isNotBlank()) { "Login must not be blank." }
+            require(login.isNotBlank()) { "Login must not be blank." }
             this.login = login.trim()
             return this
         }
         fun withPassword(passwordHash: String): Builder {
-            require (passwordHash.isNotBlank()) { "Password must not be blank." }
+            require(passwordHash.isNotBlank()) { "Password must not be blank." }
             this.passwordHash = passwordHash.trim()
             return this
         }
@@ -45,9 +45,9 @@ class User private constructor(
         }
 
         fun build(): User {
-            require (email.isNotBlank()) { "Email must not be blank." }
-            require (login.isNotBlank()) { "Login must not be blank." }
-            require (passwordHash.isNotBlank()) { "Password must not be blank." }
+            require(email.isNotBlank()) { "Email must not be blank." }
+            require(login.isNotBlank()) { "Login must not be blank." }
+            require(passwordHash.isNotBlank()) { "Password must not be blank." }
             val userParticipant = requireNotNull(participant) { "Participant must not be null." }
             val user = User(email, login, passwordHash, userParticipant, role = role)
             val linkedParticipant = userParticipant.linkUser(user)
@@ -60,34 +60,26 @@ class User private constructor(
             passwordHash: String,
             participant: Participant,
             userId: Uuid,
-            role: UserRole
+            role: UserRole,
         ): User {
-            require (email.isNotBlank()) { "Cannot restore user with blank email." }
-            require (login.isNotBlank()) { "Cannot restore user with blank login." }
-            require (passwordHash.isNotBlank()) { "Cannot restore user with blank password." }
+            require(email.isNotBlank()) { "Cannot restore user with blank email." }
+            require(login.isNotBlank()) { "Cannot restore user with blank login." }
+            require(passwordHash.isNotBlank()) { "Cannot restore user with blank password." }
             require(participant.hasUserId() && participant.getUserId() == userId) { "Cannot restore user with unlinked participant." }
 
             return User(email, login, passwordHash, participant, userId, role)
         }
     }
 
-    fun getParticipantId(): Uuid {
-        return participant.getParticipantId()
-    }
+    fun getParticipantId(): Uuid = participant.getParticipantId()
 
     fun getParticipant(): Participant = participant
 
-    fun getId(): Uuid {
-        return userId
-    }
+    fun getId(): Uuid = userId
 
-    fun getFirstName(): String {
-        return participant.getFirstName()
-    }
+    fun getFirstName(): String = participant.getFirstName()
 
-    fun getLastName(): String {
-        return participant.getLastName()
-    }
+    fun getLastName(): String = participant.getLastName()
 
     fun getEmail(): String = email
 
@@ -101,7 +93,7 @@ class User private constructor(
         firstName: String = participant.getFirstName(),
         lastName: String = participant.getLastName(),
         login: String = this.login,
-        passwordHash: String = this.passwordHash
+        passwordHash: String = this.passwordHash,
     ): User {
         require(login.isNotBlank()) { "Login must not be blank." }
         require(passwordHash.isNotBlank()) { "Password must not be blank." }
@@ -112,9 +104,7 @@ class User private constructor(
         return User(email, updatedLogin, updatedPasswordHash, updatedParticipant, userId, role, this)
     }
 
-    fun changeRole(role: UserRole): User {
-        return User(email, login, passwordHash, participant, userId, role, this)
-    }
+    fun changeRole(role: UserRole): User = User(email, login, passwordHash, participant, userId, role, this)
 
     fun replaces(other: User): Boolean = this === other || previous?.replaces(other) == true
 }

@@ -2,7 +2,15 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.protobuf) apply false
     application
+}
+
+subprojects {
+    pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+        apply(plugin = "org.jlleitschuh.gradle.ktlint")
+    }
 }
 
 group = "squareup"
@@ -23,6 +31,11 @@ dependencies {
     implementation(project(":application"))
     implementation(project(":api"))
     implementation(project(":persistence"))
+    implementation(project(":settlement-contract"))
+    implementation(libs.grpc.netty)
+    implementation(libs.kafka.clients)
+    implementation(libs.guava)
+    testImplementation(project(":settlement-service"))
 
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.netty)

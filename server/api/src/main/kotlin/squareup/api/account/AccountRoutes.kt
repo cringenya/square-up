@@ -1,12 +1,12 @@
 package squareup.api.account
 
-import kotlinx.coroutines.reactor.awaitSingle
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import kotlinx.coroutines.reactor.awaitSingle
 import squareup.api.clearAccountSession
 import squareup.api.http.parseId
 import squareup.api.setAccountSession

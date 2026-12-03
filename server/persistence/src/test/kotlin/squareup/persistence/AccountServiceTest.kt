@@ -1,24 +1,24 @@
 package squareup.persistence
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
-import squareup.application.exception.AccessDeniedFailure
-import squareup.application.security.AccessPolicy
 import squareup.application.account.AccountLogin
 import squareup.application.account.AccountService
 import squareup.application.account.AdminAccount
+import squareup.application.account.Registration
+import squareup.application.exception.AccessDeniedFailure
 import squareup.application.exception.AuthenticationFailure
 import squareup.application.exception.ConflictFailure
 import squareup.application.exception.NotFoundFailure
+import squareup.application.exception.StorageFailure
+import squareup.application.exception.ValidationFailure
 import squareup.application.participant.ParticipantService
+import squareup.application.security.AccessPolicy
 import squareup.application.security.PasswordHasher
 import squareup.application.security.Pbkdf2PasswordHasher
-import squareup.application.account.Registration
 import squareup.application.security.SessionManager
-import squareup.application.exception.StorageFailure
 import squareup.application.transaction.TransactionManager
 import squareup.application.user.UserService
 import squareup.application.user.UserUpdate
-import squareup.application.exception.ValidationFailure
 import squareup.domain.event.Event
 import squareup.domain.expense.Expense
 import squareup.domain.money.Money
@@ -58,7 +58,7 @@ class AccountServiceTest {
                 assertFalse(user.getPasswordHash().contains(password))
                 assertEquals(1, repositories.participants.findAll().size)
                 assertEquals(1, repositories.users.findAll().size)
-             }
+            }
         }
     }
 
@@ -72,7 +72,7 @@ class AccountServiceTest {
             services.transactions.transaction { repositories ->
                 assertTrue(repositories.participants.findAll().isEmpty())
                 assertTrue(repositories.users.findAll().isEmpty())
-             }
+            }
             assertEquals(UserRole.ADMIN, services.bootstrap().user.role)
         }
     }
@@ -88,7 +88,7 @@ class AccountServiceTest {
                 val event = Event.Builder().withName("Trip").withParticipants(setOf(owner, participant)).build()
                 repositories.events.save(event)
                 event.getId()
-             }
+            }
             val registered = services.accounts.register(Registration(guest.id, "guest@example.test", " guest ", password)).value()
             assertEquals(UserRole.USER, registered.role)
             assertEquals("guest", registered.login)
@@ -108,9 +108,12 @@ class AccountServiceTest {
             val admin = services.bootstrap()
             val free = services.participants.create(admin.session.id, "Free", "Person").value()
             for (registration in listOf(
-                Registration(free.id, "invalid", "new", password), Registration(free.id, "new@example.test", " ", password),
-                Registration(free.id, "new@example.test", "new", "short")
-            )) assertFailsWith<ValidationFailure> { services.accounts.register(registration).value() }
+                Registration(free.id, "invalid", "new", password),
+                Registration(free.id, "new@example.test", " ", password),
+                Registration(free.id, "new@example.test", "new", "short"),
+            )) {
+                assertFailsWith<ValidationFailure> { services.accounts.register(registration).value() }
+            }
             for (credentials in listOf("admin" to "Wrong password here", "missing" to password, "admin" to "short")) {
                 assertFailsWith<AuthenticationFailure> { services.accounts.login(credentials.first, credentials.second).value() }
             }
@@ -228,7 +231,7 @@ class AccountServiceTest {
                 val event = assertNotNull(repositories.events.findById(eventId))
                 event.removeParticipant(assertNotNull(repositories.participants.findById(user.user.participantId)))
                 repositories.events.save(event)
-             }
+            }
             assertFailsWith<ConflictFailure> { services.users.delete(admin.session.id, user.user.id).value() }
             assertEquals(user.user.id, services.users.current(user.session.id).value().id)
             assertEquals(1, services.participants.findById(user.session.id, user.user.participantId).value().expenseIds.size)
@@ -301,8 +304,7 @@ class AccountServiceTest {
         }
     }
 
-    private fun withServices(passwords: PasswordHasher = Pbkdf2PasswordHasher(), block: (Services) -> Unit) =
-        withTestDatabase { database -> block(Services(JdbcTransactionManager(database), JdbcReactiveTransactionManager(database), passwords)) }
+    private fun withServices(passwords: PasswordHasher = Pbkdf2PasswordHasher(), block: (Services) -> Unit) = withTestDatabase { database -> block(Services(JdbcTransactionManager(database), JdbcReactiveTransactionManager(database), passwords)) }
 
     private inner class Services(val transactions: TransactionManager, reactive: JdbcReactiveTransactionManager, passwords: PasswordHasher) {
         val sessions = SessionManager()
@@ -339,6 +341,6 @@ class AccountServiceTest {
                 repositories.expenses.save(expense)
             }
             event.getId()
-         }
+        }
     }
 }

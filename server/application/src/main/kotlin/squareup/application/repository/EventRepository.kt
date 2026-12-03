@@ -1,7 +1,7 @@
 package squareup.application.repository
 
-import kotlin.uuid.Uuid
 import squareup.domain.event.Event
+import kotlin.uuid.Uuid
 
 interface EventRepository {
     fun findById(id: Uuid): Event?

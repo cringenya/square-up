@@ -1,7 +1,7 @@
 package squareup.application.event
 
-import kotlin.uuid.Uuid
 import squareup.domain.event.Event
+import kotlin.uuid.Uuid
 
 data class EventProfile(val id: Uuid, val name: String, val participantIds: Set<Uuid>, val expenseIds: List<Uuid>) {
     companion object {

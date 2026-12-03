@@ -31,7 +31,18 @@ class SettlementCalculator {
         val ordered = balances.sortedBy { it.participantId.toString() }
         val debtors = ordered.filter { it.debtKopecks < 0 }
         val creditors = ordered.filter { it.debtKopecks > 0 }
-        return matchTransfers(debtors, creditors)
+        val creditorsByAmount = creditors.groupBy { it.debtKopecks }.mapValues { ArrayDeque(it.value) }
+        val matched = debtors.mapNotNull { debtor ->
+            creditorsByAmount[-debtor.debtKopecks]?.removeFirstOrNull()?.let { creditor ->
+                Transfer(debtor.participantId, creditor.participantId, creditor.debtKopecks)
+            }
+        }
+        val matchedDebtors = matched.mapTo(mutableSetOf()) { it.fromParticipantId }
+        val matchedCreditors = matched.mapTo(mutableSetOf()) { it.toParticipantId }
+        return matched + matchTransfers(
+            debtors.filterNot { it.participantId in matchedDebtors },
+            creditors.filterNot { it.participantId in matchedCreditors },
+        )
     }
 
     private fun validateExpenses(event: Event, expenses: Collection<Expense>) {
@@ -67,11 +78,13 @@ class SettlementCalculator {
 
         while (debtorIndex < debtors.size && creditorIndex < creditors.size) {
             val amount = minOf(debt, credit)
-            transfers.add(Transfer(
-                debtors[debtorIndex].participantId,
-                creditors[creditorIndex].participantId,
-                amount
-            ))
+            transfers.add(
+                Transfer(
+                    debtors[debtorIndex].participantId,
+                    creditors[creditorIndex].participantId,
+                    amount,
+                ),
+            )
             debt -= amount
             credit -= amount
 

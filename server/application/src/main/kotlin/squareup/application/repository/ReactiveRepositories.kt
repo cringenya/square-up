@@ -1,11 +1,11 @@
 package squareup.application.repository
 
-import kotlin.uuid.Uuid
 import reactor.core.publisher.Mono
 import squareup.domain.event.Event
 import squareup.domain.expense.Expense
 import squareup.domain.user.Participant
 import squareup.domain.user.User
+import kotlin.uuid.Uuid
 
 interface ReactiveParticipantRepository {
     fun findById(id: Uuid): Mono<Participant>
@@ -40,6 +40,8 @@ interface ReactiveExpenseRepository {
 }
 
 interface ReactiveRepositories {
+    val project: squareup.application.project.ProjectStore? get() = null
+
     val participants: ReactiveParticipantRepository
     val users: ReactiveUserRepository
     val events: ReactiveEventRepository

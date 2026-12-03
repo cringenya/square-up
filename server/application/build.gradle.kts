@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
     `java-library`
 }
 
@@ -22,6 +23,7 @@ kotlin {
 dependencies {
     api(project(":domain"))
     api(libs.coroutines.reactor)
+    api(libs.kotlinx.json)
     testImplementation(libs.kotlin.test)
     testRuntimeOnly(libs.junit.engine)
     testRuntimeOnly(libs.junit.launcher)

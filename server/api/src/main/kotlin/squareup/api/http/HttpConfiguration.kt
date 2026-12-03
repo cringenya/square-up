@@ -18,6 +18,8 @@ import squareup.application.exception.AccessDeniedFailure
 import squareup.application.exception.ApplicationFailure
 import squareup.application.exception.AuthenticationFailure
 import squareup.application.exception.ConflictFailure
+import squareup.application.exception.DependencyTimeoutFailure
+import squareup.application.exception.DependencyUnavailableFailure
 import squareup.application.exception.NotFoundFailure
 import squareup.application.exception.StorageFailure
 import squareup.application.exception.ValidationFailure
@@ -38,6 +40,8 @@ fun Application.configureHttp() {
                 is ConflictFailure -> HttpStatusCode.Conflict
                 is ValidationFailure -> HttpStatusCode.BadRequest
                 is StorageFailure -> HttpStatusCode.InternalServerError
+                is DependencyUnavailableFailure -> HttpStatusCode.ServiceUnavailable
+                is DependencyTimeoutFailure -> HttpStatusCode.GatewayTimeout
             }
             call.respondText(errorJson(statusCode(status), failure.message ?: "Cannot complete request."), ContentType.Application.Json, status)
         }
@@ -64,5 +68,7 @@ private fun statusCode(status: HttpStatusCode): String = when (status) {
     HttpStatusCode.Conflict -> "CONFLICT"
     HttpStatusCode.MethodNotAllowed -> "METHOD_NOT_ALLOWED"
     HttpStatusCode.NotAcceptable -> "NOT_ACCEPTABLE"
+    HttpStatusCode.ServiceUnavailable -> "UNAVAILABLE"
+    HttpStatusCode.GatewayTimeout -> "DEPENDENCY_TIMEOUT"
     else -> "INTERNAL_ERROR"
 }

@@ -8,8 +8,7 @@ import squareup.domain.user.User
 import squareup.domain.user.UserRole
 import kotlin.uuid.Uuid
 
-fun contextOf(vararg participants: Participant): Map<Uuid, Participant> =
-    participants.associateBy { it.getParticipantId() }
+fun contextOf(vararg participants: Participant): Map<Uuid, Participant> = participants.associateBy { it.getParticipantId() }
 
 fun createUser(participant: Participant, role: UserRole = UserRole.USER): User = User.Builder()
     .withEmail("${participant.getParticipantId()}@example.test")
@@ -19,8 +18,7 @@ fun createUser(participant: Participant, role: UserRole = UserRole.USER): User =
     .withRole(role)
     .build()
 
-fun registeredParticipant(firstName: String = "Anna"): Participant =
-    createUser(Participant.build(firstName, "Ivanova")).getParticipant()
+fun registeredParticipant(firstName: String = "Anna"): Participant = createUser(Participant.build(firstName, "Ivanova")).getParticipant()
 
 fun createEvent(vararg participants: Participant): Event = Event.Builder()
     .withName("Trip")
@@ -32,7 +30,7 @@ fun createExpense(
     payer: Participant,
     author: Participant,
     debtors: Set<Participant>,
-    amount: Money = Money(100u)
+    amount: Money = Money(100u),
 ): Expense = Expense.Builder()
     .withName("Dinner")
     .withAmount(amount)

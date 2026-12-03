@@ -1,7 +1,7 @@
 package squareup.api
 
-import io.ktor.http.HttpStatusCode
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.log
 import io.ktor.server.plugins.swagger.swaggerUI
@@ -12,8 +12,8 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.reactor.awaitSingle
-import reactor.core.publisher.Mono
 import kotlinx.serialization.Serializable
+import reactor.core.publisher.Mono
 import squareup.api.account.accountRoutes
 import squareup.api.event.eventRoutes
 import squareup.api.expense.expenseRoutes
@@ -22,6 +22,7 @@ import squareup.api.http.errorJson
 import squareup.api.participant.participantRoutes
 import squareup.api.user.userRoutes
 import squareup.application.security.SessionManager
+import java.time.Duration
 
 @Serializable
 private data class HealthResponse(val status: String)
@@ -33,7 +34,7 @@ fun Application.configureSquareUpApi(services: ApiServices, sessions: SessionMan
         swaggerUI(path = "swagger", swaggerFile = "openapi/documentation.json")
         get("/health") {
             try {
-                checkHealth().awaitSingle()
+                checkHealth().timeout(Duration.ofSeconds(2)).awaitSingle()
                 call.respond(HealthResponse("UP"))
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure

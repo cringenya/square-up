@@ -18,9 +18,7 @@ class JdbcParticipantRepository(private val sql: JdbcOperations) : ParticipantRe
         return sql.queryOne("$select WHERE p.id = ?", listOf(id), ::restore)
     }
 
-    override fun findAll(): List<Participant> {
-        return sql.query("$select ORDER BY p.id", emptyList(), ::restore)
-    }
+    override fun findAll(): List<Participant> = sql.query("$select ORDER BY p.id", emptyList(), ::restore)
 
     override fun save(participant: Participant) {
         val id = participant.getParticipantId()
@@ -29,7 +27,7 @@ class JdbcParticipantRepository(private val sql: JdbcOperations) : ParticipantRe
         check(cached == null || participant.replaces(cached)) { "Cannot save another instance with an already loaded id." }
         sql.update(
             "INSERT INTO public.participants (id, first_name, last_name) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name",
-            listOf(id, participant.getFirstName(), participant.getLastName())
+            listOf(id, participant.getFirstName(), participant.getLastName()),
         )
         loaded[id] = participant
     }
@@ -53,14 +51,19 @@ class JdbcParticipantRepository(private val sql: JdbcOperations) : ParticipantRe
         loaded[id]?.let { return it }
         val eventIds = sql.querySet(
             "SELECT event_id FROM public.event_participants WHERE participant_id = ? ORDER BY event_id",
-            listOf(id)
+            listOf(id),
         ) { it.uuid("event_id") }
         val expenseIds = sql.querySet(
             "SELECT e.id FROM public.expenses e WHERE e.author_id = ? OR e.payer_id = ? OR EXISTS (SELECT 1 FROM public.expense_shares s WHERE s.expense_id = e.id AND s.participant_id = ?) ORDER BY e.id",
-            listOf(id, id, id)
+            listOf(id, id, id),
         ) { it.uuid("id") }
         val participant = Participant.restore(
-            row.getString("first_name"), row.getString("last_name"), id, row.optionalUuid("user_id"), eventIds, expenseIds
+            row.getString("first_name"),
+            row.getString("last_name"),
+            id,
+            row.optionalUuid("user_id"),
+            eventIds,
+            expenseIds,
         )
         loaded[id] = participant
         return participant

@@ -15,31 +15,27 @@ class Expense private constructor(
     private val shares: Map<Uuid, Money>,
     hasRegisteredParticipant: Boolean,
     private val expenseId: Uuid = Uuid.random(),
-    private val previous: Expense? = null
-    ) {
-
-    companion object {
-        private fun calculateShares(amount: Money, debtorIds: Set<Uuid>): Map<Uuid, Money> {
-            val distribution = amount.splitEvenly(debtorIds.size).iterator()
-            return debtorIds.associateWith { distribution.next() }
-        }
-    }
+    private val previous: Expense? = null,
+) {
 
     init {
-        require (name.isNotBlank()) { "Name of expense must not be blank." }
-        require(hasRegisteredParticipant) {"At least one registered user must have access to the expense."}
+        require(name.isNotBlank()) { "Name of expense must not be blank." }
+        require(hasRegisteredParticipant) { "At least one registered user must have access to the expense." }
     }
 
-    class Builder() {
+    class Builder {
         private var name: String = ""
         private var amount: Money? = null
         private var payer: Participant? = null
         private var debtors = mutableSetOf<Participant>()
         private var author: Participant? = null
         private var event: Event? = null
+        private var rule: SplitRule = SplitRule.Equal
+
+        fun withSplitRule(rule: SplitRule): Builder = apply { this.rule = rule }
 
         fun withName(name: String): Builder {
-            require (name.isNotBlank()) { "Name of expense must not be blank." }
+            require(name.isNotBlank()) { "Name of expense must not be blank." }
             this.name = name
             return this
         }
@@ -61,7 +57,7 @@ class Expense private constructor(
         }
 
         fun withDebtors(debtors: Set<Participant>): Builder {
-            require (debtors.isNotEmpty()) { "Debtors of expense must not be empty." }
+            require(debtors.isNotEmpty()) { "Debtors of expense must not be empty." }
             this.debtors = debtors.toMutableSet()
             return this
         }
@@ -76,8 +72,8 @@ class Expense private constructor(
             return this
         }
 
-        fun build(): Expense {
-            require (name.isNotBlank()) { "Name of expense must be set and not blank before initializing." }
+        fun build(id: Uuid = Uuid.random()): Expense {
+            require(name.isNotBlank()) { "Name of expense must be set and not blank before initializing." }
             require(debtors.isNotEmpty()) { "Debtors of expense must be set before initializing." }
 
             val expenseAmount = requireNotNull(amount) { "Amount of expense must be set before initializing." }
@@ -89,7 +85,7 @@ class Expense private constructor(
                 "Author outside event must be registered."
             }
             val debtorIds = debtors.mapTo(mutableSetOf()) { it.getParticipantId() }
-            val shares = calculateShares(expenseAmount, debtorIds)
+            val shares = rule.split(expenseAmount, debtorIds)
             val expense = Expense(
                 name,
                 expenseAmount,
@@ -98,7 +94,8 @@ class Expense private constructor(
                 expenseAuthor.getParticipantId(),
                 expenseEvent,
                 shares,
-                expensePayer.hasUserId() || expenseAuthor.hasUserId() || debtors.any { it.hasUserId() }
+                expensePayer.hasUserId() || expenseAuthor.hasUserId() || debtors.any { it.hasUserId() },
+                id,
             )
             expenseEvent.addExpense(expense)
             expenseAuthor.addExpense(expense)
@@ -113,9 +110,9 @@ class Expense private constructor(
             author: Participant,
             event: Event,
             shares: Map<Uuid, Money>,
-            id: Uuid
+            id: Uuid,
         ): Expense {
-            require (name.isNotBlank()) { "Cannot restore expense with blank name." }
+            require(name.isNotBlank()) { "Cannot restore expense with blank name." }
             require(amount.kopeck > 0u) { "Cannot restore expense with zero amount." }
             require(debtors.isNotEmpty()) { "Cannot restore expense having empty debtors set." }
             val debtorIds = debtors.mapTo(mutableSetOf()) { it.getParticipantId() }
@@ -130,7 +127,7 @@ class Expense private constructor(
                 event,
                 shares.toMap(),
                 payer.hasUserId() || author.hasUserId() || debtors.any { it.hasUserId() },
-                id
+                id,
             )
         }
     }
@@ -150,16 +147,15 @@ class Expense private constructor(
         addAll(debtorIds)
     }
 
-    fun hasParticipant(participantId: Uuid): Boolean {
-        return participantId == payerId || participantId == authorId || participantId in debtorIds
-    }
+    fun hasParticipant(participantId: Uuid): Boolean = participantId == payerId || participantId == authorId || participantId in debtorIds
 
     fun update(
         name: String = this.name,
         amount: Money = this.amount,
         payerId: Uuid = this.payerId,
         debtorIds: Set<Uuid> = this.debtorIds,
-        participants: Map<Uuid, Participant> = emptyMap()
+        participants: Map<Uuid, Participant> = emptyMap(),
+        splitRule: SplitRule? = null,
     ): Expense {
         validateFields(name, amount, debtorIds)
 
@@ -177,9 +173,15 @@ class Expense private constructor(
             emptyMap()
         }
 
-        val updatedShares = if (amount != this.amount || debtorsChanged) calculateShares(amount, updatedDebtorIds) else shares
-        val updated = Expense(name, amount, payerId, updatedDebtorIds.toSet(), authorId, event,
-            updatedShares.toMap(), true, expenseId, this)
+        val updatedShares = if (splitRule != null || amount != this.amount || debtorsChanged) {
+            (splitRule ?: SplitRule.Equal).split(amount, updatedDebtorIds)
+        } else {
+            shares
+        }
+        val updated = Expense(
+            name, amount, payerId, updatedDebtorIds.toSet(), authorId, event,
+            updatedShares.toMap(), true, expenseId, this,
+        )
 
         for (participant in affectedParticipants.values) {
             participant.updateExpenseHistory(updated)
@@ -196,7 +198,7 @@ class Expense private constructor(
     private fun prepareParticipants(
         updatedPayerId: Uuid,
         updatedDebtorIds: Set<Uuid>,
-        participants: Map<Uuid, Participant>
+        participants: Map<Uuid, Participant>,
     ): Map<Uuid, Participant> {
         val context = participants.toMap()
         val requiredIds = buildSet {
@@ -230,12 +232,12 @@ class Expense private constructor(
     private fun validateRegisteredParticipant(
         participants: Map<Uuid, Participant>,
         updatedPayerId: Uuid,
-        updatedDebtorIds: Set<Uuid>
+        updatedDebtorIds: Set<Uuid>,
     ) {
         require(
             participants.getValue(authorId).hasUserId() ||
                 participants.getValue(updatedPayerId).hasUserId() ||
-                updatedDebtorIds.any { participants.getValue(it).hasUserId() }
+                updatedDebtorIds.any { participants.getValue(it).hasUserId() },
         ) {
             "At least one registered user must have access to the expense."
         }
@@ -247,8 +249,10 @@ class Expense private constructor(
         if (debtorId in debtorIds) return this
 
         val updatedDebtorIds = debtorIds + debtorId
-        val updated = Expense(name, amount, payerId, updatedDebtorIds, authorId, event,
-            calculateShares(amount, updatedDebtorIds), true, expenseId, this)
+        val updated = Expense(
+            name, amount, payerId, updatedDebtorIds, authorId, event,
+            SplitRule.Equal.split(amount, updatedDebtorIds), true, expenseId, this,
+        )
         debtor.addExpense(updated)
         return updated
     }

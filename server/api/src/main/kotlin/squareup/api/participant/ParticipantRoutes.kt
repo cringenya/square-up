@@ -1,6 +1,5 @@
 package squareup.api.participant
 
-import kotlinx.coroutines.reactor.awaitSingle
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -10,6 +9,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import kotlinx.coroutines.reactor.awaitSingle
 import squareup.api.ApiServices
 import squareup.api.expense.toResponse
 import squareup.api.http.pathId

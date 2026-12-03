@@ -45,7 +45,7 @@ class ExpenseUpdateTest {
         assertEquals(Money(200u), expense.getAmount())
         assertEquals(
             mapOf(author.getParticipantId() to Money(100u), guest.getParticipantId() to Money(100u)),
-            expense.getShares()
+            expense.getShares(),
         )
         assertFalse(event.hasParticipant(guest))
         assertEquals(setOf(event.getId()), guest.getEventIds())
@@ -95,7 +95,7 @@ class ExpenseUpdateTest {
 
         expense = expense.update(
             payerId = newPayer.getParticipantId(),
-            participants = contextOf(author, previousPayer, newPayer, debtor)
+            participants = contextOf(author, previousPayer, newPayer, debtor),
         )
 
         assertEquals(newPayer.getParticipantId(), expense.getPayerId())
@@ -117,7 +117,7 @@ class ExpenseUpdateTest {
 
         expense = expense.update(
             payerId = newPayer.getParticipantId(),
-            participants = contextOf(author, newPayer)
+            participants = contextOf(author, newPayer),
         )
 
         assertEquals(setOf(expense.getId()), author.getExpenseIds())
@@ -154,7 +154,7 @@ class ExpenseUpdateTest {
 
         expense = expense.update(
             debtorIds = setOf(guest.getParticipantId()),
-            participants = contextOf(author, guest)
+            participants = contextOf(author, guest),
         )
 
         assertEquals(mapOf(guest.getParticipantId() to Money(100u)), expense.getShares())
@@ -171,7 +171,7 @@ class ExpenseUpdateTest {
 
         expense = expense.update(
             debtorIds = setOf(remainingDebtor.getParticipantId()),
-            participants = contextOf(author, removedDebtor, remainingDebtor)
+            participants = contextOf(author, removedDebtor, remainingDebtor),
         )
 
         assertEquals(setOf(remainingDebtor.getParticipantId()), expense.getDebtorIds())
@@ -197,7 +197,7 @@ class ExpenseUpdateTest {
             amount = Money(999u),
             payerId = newPayer.getParticipantId(),
             debtorIds = setOf(author.getParticipantId(), newDebtor.getParticipantId()),
-            participants = contextOf(author, previousParticipant, newPayer, newDebtor)
+            participants = contextOf(author, previousParticipant, newPayer, newDebtor),
         )
 
         assertEquals("Hotel", expense.getName())
@@ -222,7 +222,7 @@ class ExpenseUpdateTest {
         val operations = listOf<() -> Unit>(
             { expense = expense.update(name = " ", amount = Money(200u)) },
             { expense = expense.update(name = "Hotel", amount = Money(0u)) },
-            { expense = expense.update(name = "Hotel", debtorIds = emptySet()) }
+            { expense = expense.update(name = "Hotel", debtorIds = emptySet()) },
         )
 
         for (operation in operations) {
@@ -245,7 +245,7 @@ class ExpenseUpdateTest {
             emptyMap(),
             contextOf(author),
             mapOf(author.getParticipantId() to author, newPayer.getParticipantId() to outsider),
-            contextOf(author, newPayer, outsider)
+            contextOf(author, newPayer, outsider),
         )
 
         for (participants in contexts) {
@@ -254,7 +254,7 @@ class ExpenseUpdateTest {
                     name = "Hotel",
                     amount = Money(200u),
                     payerId = newPayer.getParticipantId(),
-                    participants = participants
+                    participants = participants,
                 )
             }
             assertEquals(previousState, stateOf(expense))
@@ -276,7 +276,7 @@ class ExpenseUpdateTest {
         assertFailsWith<IllegalArgumentException> {
             expense = expense.update(
                 debtorIds = setOf(newDebtor.getParticipantId()),
-                participants = contextOf(author, newDebtor)
+                participants = contextOf(author, newDebtor),
             )
         }
 
@@ -298,7 +298,7 @@ class ExpenseUpdateTest {
                 name = "Hotel",
                 amount = Money(200u),
                 payerId = outsider.getParticipantId(),
-                participants = contextOf(author, outsider)
+                participants = contextOf(author, outsider),
             )
         }
 
@@ -320,7 +320,7 @@ class ExpenseUpdateTest {
                 name = "Hotel",
                 amount = Money(200u),
                 debtorIds = setOf(outsider.getParticipantId()),
-                participants = contextOf(author, outsider)
+                participants = contextOf(author, outsider),
             )
         }
 
@@ -343,14 +343,14 @@ class ExpenseUpdateTest {
         expense = expense.update(
             amount = Money(200u),
             debtorIds = setOf(previousDebtor.getParticipantId(), newDebtor.getParticipantId()),
-            participants = contextOf(author, previousDebtor, newDebtor)
+            participants = contextOf(author, previousDebtor, newDebtor),
         )
 
         assertEquals(author.getParticipantId(), expense.getPayerId())
         assertEquals(author.getParticipantId(), expense.getAuthorId())
         assertEquals(
             mapOf(previousDebtor.getParticipantId() to Money(100u), newDebtor.getParticipantId() to Money(100u)),
-            expense.getShares()
+            expense.getShares(),
         )
         assertEquals(setOf(expense.getId()), previousDebtor.getExpenseIds())
         assertEquals(setOf(expense.getId()), author.getExpenseIds())
@@ -373,7 +373,7 @@ class ExpenseUpdateTest {
                 name = "Hotel",
                 amount = Money(200u),
                 payerId = newPayer.getParticipantId(),
-                participants = contextOf(previousPayer, author, debtor, newPayer)
+                participants = contextOf(previousPayer, author, debtor, newPayer),
             )
         }
 
@@ -393,7 +393,7 @@ class ExpenseUpdateTest {
         var expense = createExpense(event, author, author, setOf(previousDebtor))
         expense = expense.update(
             debtorIds = setOf(newDebtor.getParticipantId()),
-            participants = contextOf(author, previousDebtor, newDebtor)
+            participants = contextOf(author, previousDebtor, newDebtor),
         )
 
         repeat(2) {
@@ -415,7 +415,6 @@ class ExpenseUpdateTest {
         expense.getAuthorId(),
         expense.getEventId(),
         expense.getDebtorIds(),
-        expense.getShares()
+        expense.getShares(),
     )
-
 }

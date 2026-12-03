@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package squareup.settlement.v1;
+option java_multiple_files = true;
+option java_package = "squareup.settlement.v1";
+
+service SettlementService {
+  rpc Calculate (CalculateRequest) returns (CalculateResponse);
+}
+
+message CalculateRequest {
+  repeated ParticipantBalance balances = 1;
+}
+
+message ParticipantBalance {
+  string participant_id = 1;
+  int64 paid_kopecks = 2;
+  int64 share_kopecks = 3;
+}
+
+message CalculateResponse {
+  repeated PlannedTransfer transfers = 1;
+}
+
+message PlannedTransfer {
+  string from_participant_id = 1;
+  string to_participant_id = 2;
+  int64 amount_kopecks = 3;
+}

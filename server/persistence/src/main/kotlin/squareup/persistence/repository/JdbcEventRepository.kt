@@ -9,7 +9,7 @@ import kotlin.uuid.Uuid
 
 class JdbcEventRepository(
     private val sql: JdbcOperations,
-    private val participants: JdbcParticipantRepository
+    private val participants: JdbcParticipantRepository,
 ) : EventRepository {
     private val loaded = mutableMapOf<Uuid, Event>()
 
@@ -19,16 +19,13 @@ class JdbcEventRepository(
         return sql.queryOne("SELECT id, name FROM public.events WHERE id = ?", listOf(id), ::restore)
     }
 
-    override fun findAll(): List<Event> {
-        return sql.query("SELECT id, name FROM public.events ORDER BY id", emptyList(), ::restore)
-    }
+    override fun findAll(): List<Event> = sql.query("SELECT id, name FROM public.events ORDER BY id", emptyList(), ::restore)
 
-    override fun findByParticipantId(participantId: Uuid, activeOnly: Boolean): List<Event> {
-        return sql.query(
-            "SELECT e.id, e.name FROM public.events e JOIN public.event_participants p ON p.event_id = e.id WHERE p.participant_id = ? AND (NOT ? OR p.active) ORDER BY e.id",
-            listOf(participantId, activeOnly), ::restore
-        )
-    }
+    override fun findByParticipantId(participantId: Uuid, activeOnly: Boolean): List<Event> = sql.query(
+        "SELECT e.id, e.name FROM public.events e JOIN public.event_participants p ON p.event_id = e.id WHERE p.participant_id = ? AND (NOT ? OR p.active) ORDER BY e.id",
+        listOf(participantId, activeOnly),
+        ::restore,
+    )
 
     override fun save(event: Event) {
         val id = event.getId()
@@ -40,7 +37,7 @@ class JdbcEventRepository(
         for (participantId in event.getParticipantIds()) {
             sql.update(
                 "INSERT INTO public.event_participants (event_id, participant_id, active) VALUES (?, ?, TRUE) ON CONFLICT (event_id, participant_id) DO UPDATE SET active = TRUE",
-                listOf(id, participantId)
+                listOf(id, participantId),
             )
         }
         loaded[id] = event
@@ -60,7 +57,8 @@ class JdbcEventRepository(
         val id = row.uuid("id")
         loaded[id]?.let { return it }
         val members = sql.querySet(
-            "SELECT participant_id FROM public.event_participants WHERE event_id = ? AND active ORDER BY participant_id", listOf(id)
+            "SELECT participant_id FROM public.event_participants WHERE event_id = ? AND active ORDER BY participant_id",
+            listOf(id),
         ) {
             checkNotNull(participants.findById(it.uuid("participant_id"))) { "Cannot restore event with missing participant." }
         }

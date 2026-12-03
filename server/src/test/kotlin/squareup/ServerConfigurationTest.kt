@@ -20,12 +20,14 @@ class ServerConfigurationTest {
         assertEquals("INFO", config.logLevel)
         assertEquals(database.getValue("DB_URL"), config.database.jdbcUrl)
         assertEquals(listOf("classpath:db/migration"), config.database.migrationLocations)
+        assertTrue(config.database.detectLegacyMigrations)
     }
 
     @Test
     fun `selects legacy migration history explicitly`() {
         val config = ServerConfiguration.fromEnvironment(database + ("DB_MIGRATIONS" to "legacy"))
         assertEquals(listOf("classpath:db/legacy"), config.database.migrationLocations)
+        assertFalse(config.database.detectLegacyMigrations)
     }
 
     @Test

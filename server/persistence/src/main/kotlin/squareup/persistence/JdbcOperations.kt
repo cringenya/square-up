@@ -20,39 +20,31 @@ class JdbcOperations(private val connection: Connection) {
         }
     }
 
-    fun <T> query(sql: String, values: List<Any?>, readRow: (ResultSet) -> T): List<T> {
-        return read(sql, values) { result ->
-            buildList {
-                while (result.next()) add(readRow(result))
-            }
+    fun <T> query(sql: String, values: List<Any?>, readRow: (ResultSet) -> T): List<T> = read(sql, values) { result ->
+        buildList {
+            while (result.next()) add(readRow(result))
         }
     }
 
-    fun <T> querySet(sql: String, values: List<Any?>, readRow: (ResultSet) -> T): Set<T> {
-        return read(sql, values) { result ->
-            buildSet {
-                while (result.next()) add(readRow(result))
-            }
+    fun <T> querySet(sql: String, values: List<Any?>, readRow: (ResultSet) -> T): Set<T> = read(sql, values) { result ->
+        buildSet {
+            while (result.next()) add(readRow(result))
         }
     }
 
-    fun <K, V> queryMap(sql: String, values: List<Any?>, readKey: (ResultSet) -> K, readValue: (ResultSet) -> V): Map<K, V> {
-        return read(sql, values) { result ->
-            buildMap {
-                while (result.next()) put(readKey(result), readValue(result))
-            }
+    fun <K, V> queryMap(sql: String, values: List<Any?>, readKey: (ResultSet) -> K, readValue: (ResultSet) -> V): Map<K, V> = read(sql, values) { result ->
+        buildMap {
+            while (result.next()) put(readKey(result), readValue(result))
         }
     }
 
-    fun <T> queryOne(sql: String, values: List<Any?>, readRow: (ResultSet) -> T): T? {
-        return read(sql, values) { result ->
-            if (result.next()) {
-                val row = readRow(result)
-                check(!result.next()) { "Query must return at most one row." }
-                row
-            } else {
-                null
-            }
+    fun <T> queryOne(sql: String, values: List<Any?>, readRow: (ResultSet) -> T): T? = read(sql, values) { result ->
+        if (result.next()) {
+            val row = readRow(result)
+            check(!result.next()) { "Query must return at most one row." }
+            row
+        } else {
+            null
         }
     }
 
@@ -74,7 +66,3 @@ class JdbcOperations(private val connection: Connection) {
 fun ResultSet.uuid(column: String): Uuid = getObject(column, java.util.UUID::class.java).toKotlinUuid()
 
 fun ResultSet.optionalUuid(column: String): Uuid? = getObject(column, java.util.UUID::class.java)?.toKotlinUuid()
-
-fun <T> checkIdentity(cache: Map<Uuid, T>, id: Uuid, entity: T) {
-    check(cache[id] == null || cache[id] === entity) { "Cannot save another instance with an already loaded id." }
-}

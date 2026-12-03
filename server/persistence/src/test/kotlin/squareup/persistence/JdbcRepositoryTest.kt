@@ -1,7 +1,7 @@
 package squareup.persistence
 
-import squareup.application.repository.Repositories
 import squareup.application.exception.ConflictFailure
+import squareup.application.repository.Repositories
 import squareup.domain.event.Event
 import squareup.domain.event.SettlementCalculator
 import squareup.domain.expense.Expense
@@ -18,8 +18,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -345,12 +345,15 @@ class JdbcRepositoryTest {
     fun `rolls back several saved entities on application failure or duplicate login`() {
         withTestTransactions { manager ->
             val failure = IllegalStateException("Cannot complete scenario.")
-            assertSame(failure, assertFailsWith<IllegalStateException> {
-                manager.transaction { repositories ->
-                    saveFixture(repositories)
-                    throw failure
-                }
-            })
+            assertSame(
+                failure,
+                assertFailsWith<IllegalStateException> {
+                    manager.transaction { repositories ->
+                        saveFixture(repositories)
+                        throw failure
+                    }
+                },
+            )
             manager.transaction { repositories ->
                 assertTrue(repositories.participants.findAll().isEmpty())
                 assertTrue(repositories.users.findAll().isEmpty())
@@ -358,14 +361,17 @@ class JdbcRepositoryTest {
                 assertTrue(repositories.expenses.findAll().isEmpty())
             }
             val fixture = manager.transaction(::saveFixture)
-            assertEquals("Value is already in use.", assertFailsWith<ConflictFailure> {
-                manager.transaction { repositories ->
-                    val event = assertNotNull(repositories.events.findById(fixture.event))
-                    repositories.events.save(event.update("Must roll back"))
-                    val participant = assertNotNull(repositories.participants.findById(fixture.replacement))
-                    repositories.users.save(buildUser(participant, fixture.login))
-                }
-            }.message)
+            assertEquals(
+                "Value is already in use.",
+                assertFailsWith<ConflictFailure> {
+                    manager.transaction { repositories ->
+                        val event = assertNotNull(repositories.events.findById(fixture.event))
+                        repositories.events.save(event.update("Must roll back"))
+                        val participant = assertNotNull(repositories.participants.findById(fixture.replacement))
+                        repositories.users.save(buildUser(participant, fixture.login))
+                    }
+                }.message,
+            )
             manager.transaction { repositories ->
                 assertEquals("Trip", assertNotNull(repositories.events.findById(fixture.event)).getName())
                 assertFalse(assertNotNull(repositories.participants.findById(fixture.replacement)).hasUserId())
@@ -406,7 +412,9 @@ class JdbcRepositoryTest {
                 assertFailsWith<IllegalStateException> {
                     manager.transaction { repositories ->
                         val participants = fixture.participantIds.associateWith { assertNotNull(repositories.participants.findById(it)) }
-                        val author = if (changeEvent) participants.getValue(fixture.author) else {
+                        val author = if (changeEvent) {
+                            participants.getValue(fixture.author)
+                        } else {
                             val user = buildUser(participants.getValue(fixture.replacement), "new-author")
                             repositories.participants.save(user.getParticipant())
                             repositories.users.save(user)
@@ -418,9 +426,14 @@ class JdbcRepositoryTest {
                             assertNotNull(repositories.events.findById(fixture.event))
                         }
                         val expense = Expense.Builder().restore(
-                            "Lunch", Money(101u), participants.getValue(fixture.payer),
+                            "Lunch",
+                            Money(101u),
+                            participants.getValue(fixture.payer),
                             setOf(participants.getValue(fixture.payer), participants.getValue(fixture.debtor)),
-                            author, event, fixture.shares, fixture.expense
+                            author,
+                            event,
+                            fixture.shares,
+                            fixture.expense,
                         )
                         repositories.expenses.save(expense)
                     }
@@ -586,10 +599,8 @@ class JdbcRepositoryTest {
         return Fixture(user.getId(), login, author.getParticipantId(), payer.getParticipantId(), debtor.getParticipantId(), replacement.getParticipantId(), event.getId(), expense.getId(), expense.getShares())
     }
 
-    private fun buildUser(participant: Participant, login: String): User {
-        return User.Builder().withParticipant(participant).withEmail("author@example.test")
-            .withLogin(login).withPassword("test-hash").build()
-    }
+    private fun buildUser(participant: Participant, login: String): User = User.Builder().withParticipant(participant).withEmail("author@example.test")
+        .withLogin(login).withPassword("test-hash").build()
 
     private data class Fixture(
         val user: Uuid,
@@ -600,7 +611,7 @@ class JdbcRepositoryTest {
         val replacement: Uuid,
         val event: Uuid,
         val expense: Uuid,
-        val shares: Map<Uuid, Money>
+        val shares: Map<Uuid, Money>,
     ) {
         val participantIds: Set<Uuid>
             get() = setOf(author, payer, debtor, replacement)

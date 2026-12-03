@@ -8,22 +8,22 @@ import kotlin.uuid.Uuid
 class Event private constructor(
     private val name: String,
     private val participants: MutableSet<Participant>,
-    private val id : Uuid = Uuid.random(),
+    private val id: Uuid = Uuid.random(),
     expenseIds: List<Uuid>,
-    private val previous: Event? = null
+    private val previous: Event? = null,
 ) {
     private val expenseIds = expenseIds.toMutableList()
 
     init {
-        require(participants.any {participant -> participant.hasUserId()}) { "At least one registered participant must be in event." }
+        require(participants.any { participant -> participant.hasUserId() }) { "At least one registered participant must be in event." }
     }
 
-    class Builder() {
+    class Builder {
         private var name: String = ""
         private var participants: MutableSet<Participant> = mutableSetOf<Participant>()
 
         fun withName(name: String): Builder {
-            require (name.isNotBlank()) { "Name of event must not be blank." }
+            require(name.isNotBlank()) { "Name of event must not be blank." }
             this.name = name.trim()
             return this
         }
@@ -34,14 +34,14 @@ class Event private constructor(
         }
 
         fun withParticipants(participants: Set<Participant>): Builder {
-            require (participants.isNotEmpty()) { "Participants set must not be empty." }
+            require(participants.isNotEmpty()) { "Participants set must not be empty." }
             this.participants = participants.toMutableSet()
             return this
         }
 
         fun build(): Event {
-            require (name.isNotBlank()) { "Event name must be set and not blank before initializing." }
-            require (participants.isNotEmpty()) { "You must specify at least one participant of event." }
+            require(name.isNotBlank()) { "Event name must be set and not blank before initializing." }
+            require(participants.isNotEmpty()) { "You must specify at least one participant of event." }
             val event = Event(name, participants.toMutableSet(), expenseIds = emptyList())
             participants.forEach { it.addEvent(event) }
             return event
@@ -51,9 +51,9 @@ class Event private constructor(
             name: String,
             participants: Set<Participant>,
             id: Uuid,
-            expenseIds: List<Uuid>
+            expenseIds: List<Uuid>,
         ): Event {
-            require (name.isNotBlank()) { "Cannot restore event with blank name." }
+            require(name.isNotBlank()) { "Cannot restore event with blank name." }
             require(participants.isNotEmpty()) { "Cannot restore event with empty participants set." }
             return Event(name, participants.toMutableSet(), id, expenseIds)
         }
@@ -77,7 +77,7 @@ class Event private constructor(
     }
 
     fun addExpense(expense: Expense) {
-        require (expense.getEventId() == this.id) { "Event's expense must have the event id." }
+        require(expense.getEventId() == this.id) { "Event's expense must have the event id." }
         if (expense.getId() in expenseIds) return
         require(hasParticipant(expense.getPayerId())) { "Event's expense must have payer that is in event." }
         require(expense.getDebtorIds().all { hasParticipant(it) }) { "Event's expense must have debtors that are in event." }
@@ -122,5 +122,4 @@ class Event private constructor(
     fun getParticipantIds(): Set<Uuid> = participants.mapTo(mutableSetOf()) { it.getParticipantId() }
 
     fun getExpenseIds(): List<Uuid> = expenseIds.toList()
-
 }

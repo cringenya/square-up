@@ -43,9 +43,16 @@ class PasswordHasherTest {
     fun `rejects malformed or unsupported stored hashes`() {
         val password = "A valid password here"
         val valid = passwords.hash(password)
-        val invalid = listOf("", "hash", "a:b:c:d:e", valid.replace("600000", "999999999"),
-            valid.replace("pbkdf2-sha256", "sha256"), "pbkdf2-sha256:600000:!:!",
-            "pbkdf2-sha256:600000:AA==:AA==", "x".repeat(257))
+        val invalid = listOf(
+            "",
+            "hash",
+            "a:b:c:d:e",
+            valid.replace("600000", "999999999"),
+            valid.replace("pbkdf2-sha256", "sha256"),
+            "pbkdf2-sha256:600000:!:!",
+            "pbkdf2-sha256:600000:AA==:AA==",
+            "x".repeat(257),
+        )
         for (encoded in invalid) assertFalse(passwords.matches(password, encoded))
     }
 }
