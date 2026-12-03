@@ -10,5 +10,4 @@ fun withTestDatabase(maximumPoolSize: Int = 2, block: (JdbcDatabase) -> Unit) {
     }
 }
 
-fun withTestTransactions(block: (TransactionManager) -> Unit) =
-    withTestDatabase { block(JdbcTransactionManager(it)) }
+fun withTestTransactions(block: (TransactionManager) -> Unit) = withTestDatabase { block(JdbcTransactionManager(it)) }

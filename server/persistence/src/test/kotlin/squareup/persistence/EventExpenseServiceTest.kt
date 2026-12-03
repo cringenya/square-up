@@ -1,6 +1,8 @@
 package squareup.persistence
 
+import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.mono
+import reactor.core.publisher.Mono
 import squareup.application.event.EventService
 import squareup.application.exception.AccessDeniedFailure
 import squareup.application.exception.AuthenticationFailure
@@ -12,13 +14,11 @@ import squareup.application.expense.ExpenseProfile
 import squareup.application.expense.ExpenseService
 import squareup.application.expense.ExpenseUpdate
 import squareup.application.participant.ParticipantService
+import squareup.application.repository.ReactiveRepositories
 import squareup.application.security.AccessPolicy
 import squareup.application.security.SessionManager
-import squareup.application.transaction.TransactionManager
 import squareup.application.transaction.ReactiveTransactionManager
-import squareup.application.repository.ReactiveRepositories
-import kotlinx.coroutines.reactor.awaitSingle
-import reactor.core.publisher.Mono
+import squareup.application.transaction.TransactionManager
 import squareup.domain.money.Money
 import squareup.domain.user.Participant
 import squareup.domain.user.User
@@ -145,8 +145,11 @@ class EventExpenseServiceTest {
             val valid = ExpenseCreation("Lunch", Money(101u), guest.id, setOf(guest.id))
             assertFailsWith<AccessDeniedFailure> { fixture.expenses.create(fixture.outsider.session, event.id, valid).value() }
             val invalid = listOf(
-                valid.copy(name = " "), valid.copy(amount = Money(0u)), valid.copy(debtorIds = emptySet()),
-                valid.copy(payerId = fixture.outsider.participantId), valid.copy(debtorIds = setOf(fixture.outsider.participantId))
+                valid.copy(name = " "),
+                valid.copy(amount = Money(0u)),
+                valid.copy(debtorIds = emptySet()),
+                valid.copy(payerId = fixture.outsider.participantId),
+                valid.copy(debtorIds = setOf(fixture.outsider.participantId)),
             )
             for (creation in invalid) assertFailsWith<ValidationFailure> { fixture.expenses.create(fixture.owner.session, event.id, creation).value() }
             assertFailsWith<NotFoundFailure> { fixture.expenses.create(fixture.owner.session, event.id, valid.copy(payerId = Uuid.random())).value() }
@@ -318,10 +321,12 @@ class EventExpenseServiceTest {
             val guest = fixture.events.createGuest(fixture.owner.session, event.id, "Guest", "Person").value()
             val expense = fixture.expenses.create(fixture.owner.session, event.id, ExpenseCreation("Lunch", Money(101u), guest.id, setOf(guest.id))).value()
             val failing = object : ReactiveTransactionManager {
-                override fun <T : Any> transaction(block: (ReactiveRepositories) -> Mono<T>): Mono<T> = fixture.reactive.transaction { repositories -> mono {
-                    block(repositories).awaitSingle()
-                    throw ConflictFailure("Cannot commit this scenario.")
-                } }
+                override fun <T : Any> transaction(block: (ReactiveRepositories) -> Mono<T>): Mono<T> = fixture.reactive.transaction { repositories ->
+                    mono {
+                        block(repositories).awaitSingle()
+                        throw ConflictFailure("Cannot commit this scenario.")
+                    }
+                }
             }
             val count = fixture.participants.findAll(fixture.admin.session).value().size
             assertFailsWith<ConflictFailure> { EventService(failing, fixture.access).createGuest(fixture.owner.session, event.id, "Unsaved", "Guest").value() }
@@ -345,13 +350,15 @@ class EventExpenseServiceTest {
             val release = CountDownLatch(1)
             val attempts = AtomicInteger()
             val concurrent = object : ReactiveTransactionManager {
-                override fun <T : Any> transaction(block: (ReactiveRepositories) -> Mono<T>): Mono<T> = fixture.reactive.transaction { repositories -> mono {
-                    attempts.incrementAndGet()
-                    assertNotNull(repositories.expenses.findById(expense.id).awaitSingle())
-                    read.countDown()
-                    check(release.await(15, TimeUnit.SECONDS)) { "Concurrent edit timed out." }
-                    block(repositories).awaitSingle()
-                } }
+                override fun <T : Any> transaction(block: (ReactiveRepositories) -> Mono<T>): Mono<T> = fixture.reactive.transaction { repositories ->
+                    mono {
+                        attempts.incrementAndGet()
+                        assertNotNull(repositories.expenses.findById(expense.id).awaitSingle())
+                        read.countDown()
+                        check(release.await(15, TimeUnit.SECONDS)) { "Concurrent edit timed out." }
+                        block(repositories).awaitSingle()
+                    }
+                }
             }
             val service = ExpenseService(concurrent, fixture.access)
             val executor = Executors.newFixedThreadPool(2)
@@ -382,8 +389,7 @@ class EventExpenseServiceTest {
         }
     }
 
-    private fun withServices(block: (Fixture) -> Unit) =
-        withTestDatabase { database -> block(Fixture(JdbcTransactionManager(database), JdbcReactiveTransactionManager(database))) }
+    private fun withServices(block: (Fixture) -> Unit) = withTestDatabase { database -> block(Fixture(JdbcTransactionManager(database), JdbcReactiveTransactionManager(database))) }
 
     private class Actor(val participantId: Uuid, val session: String)
 

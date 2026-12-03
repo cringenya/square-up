@@ -1,5 +1,6 @@
 package squareup.application.security
 
+import kotlinx.coroutines.sync.Mutex
 import java.security.SecureRandom
 import java.time.Clock
 import java.time.Duration
@@ -7,7 +8,6 @@ import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.sync.Mutex
 
 class SessionManager(val lifetime: Duration = Duration.ofHours(1), private val clock: Clock = Clock.systemUTC()) {
     private val monitor = Any()

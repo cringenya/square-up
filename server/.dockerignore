@@ -23,3 +23,5 @@ api/build
 application/build
 domain/build
 persistence/build
+settlement-contract/build
+settlement-service/build

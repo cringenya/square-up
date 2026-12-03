@@ -23,12 +23,12 @@ import squareup.api.clearAccountSession
 import squareup.api.configureAccountSessions
 import squareup.api.requireAccountSession
 import squareup.api.setAccountSession
-import squareup.application.exception.AccessDeniedFailure
-import squareup.application.security.AccessPolicy
 import squareup.application.account.AccountService
 import squareup.application.account.AdminAccount
+import squareup.application.exception.AccessDeniedFailure
 import squareup.application.exception.ApplicationFailure
 import squareup.application.exception.AuthenticationFailure
+import squareup.application.security.AccessPolicy
 import squareup.application.security.Pbkdf2PasswordHasher
 import squareup.application.security.SessionManager
 import squareup.application.user.UserService
@@ -95,10 +95,13 @@ class AccountSessionHttpTest {
                 assertEquals(HttpStatusCode.Forbidden, browser.post("/test/logout") { header("Sec-Fetch-Site", "cross-site") }.status)
                 assertEquals(HttpStatusCode.UnsupportedMediaType, browser.post("/test/logout") { header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString()) }.status)
                 assertEquals(HttpStatusCode.OK, browser.get("/test/me").status)
-                assertEquals(HttpStatusCode.NoContent, browser.post("/test/logout") {
-                    header(HttpHeaders.Origin, "http://localhost")
-                    header("Sec-Fetch-Site", "same-origin")
-                }.status)
+                assertEquals(
+                    HttpStatusCode.NoContent,
+                    browser.post("/test/logout") {
+                        header(HttpHeaders.Origin, "http://localhost")
+                        header("Sec-Fetch-Site", "same-origin")
+                    }.status,
+                )
                 assertEquals(HttpStatusCode.Unauthorized, browser.get("/test/me").status)
             }
         }

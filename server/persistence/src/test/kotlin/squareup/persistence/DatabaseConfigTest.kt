@@ -32,8 +32,6 @@ class DatabaseConfigTest {
         username: String = "postgres",
         locations: List<String> = listOf("classpath:db/transactions"),
         maximumPoolSize: Int = 1,
-        connectionTimeoutMillis: Long = 250
-    ): DatabaseConfig {
-        return DatabaseConfig(jdbcUrl, username, "test-password", locations, maximumPoolSize, connectionTimeoutMillis)
-    }
+        connectionTimeoutMillis: Long = 250,
+    ): DatabaseConfig = DatabaseConfig(jdbcUrl, username, "test-password", locations, maximumPoolSize, connectionTimeoutMillis)
 }

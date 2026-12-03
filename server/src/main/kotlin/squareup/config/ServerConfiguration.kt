@@ -1,6 +1,8 @@
 package squareup.config
 
 import squareup.persistence.DatabaseConfig
+import squareup.persistence.DatabaseConfig.Companion.CURRENT_MIGRATIONS
+import squareup.persistence.DatabaseConfig.Companion.LEGACY_MIGRATIONS
 import java.time.Duration
 
 class ServerConfiguration(
@@ -9,11 +11,10 @@ class ServerConfiguration(
     val port: Int,
     val sessionLifetime: Duration,
     val secureCookies: Boolean,
-    val logLevel: String
+    val logLevel: String,
 ) {
     companion object {
         fun fromEnvironment(environment: Map<String, String> = System.getenv()): ServerConfiguration {
-
             fun required(name: String): String = environment[name]?.takeIf { it.isNotBlank() }
                 ?: throw IllegalArgumentException("$name must not be blank.")
 
@@ -35,17 +36,20 @@ class ServerConfiguration(
             val level = environment["LOG_LEVEL"] ?: "INFO"
             require(level in setOf("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF")) { "LOG_LEVEL must be a supported logging level." }
 
-            val migrationLocation = when (environment["DB_MIGRATIONS"] ?: "current") {
-                "current" -> "classpath:db/migration"
-                "legacy" -> "classpath:db/legacy"
-                else -> throw IllegalArgumentException("DB_MIGRATIONS must be current or legacy.")
+            val migrationMode = environment["DB_MIGRATIONS"] ?: "auto"
+            val migrationLocation = when (migrationMode) {
+                "auto", "current" -> CURRENT_MIGRATIONS
+                "legacy" -> LEGACY_MIGRATIONS
+                else -> throw IllegalArgumentException("DB_MIGRATIONS must be auto, current or legacy.")
             }
 
             val database = DatabaseConfig(
                 required("DB_URL"),
                 required("DB_USER"),
                 required("DB_PASSWORD"),
-                listOf(migrationLocation))
+                listOf(migrationLocation),
+                detectLegacyMigrations = migrationMode == "auto",
+            )
             return ServerConfiguration(database, host, port, Duration.ofSeconds(seconds), secure, level)
         }
     }

@@ -22,14 +22,15 @@ class Pbkdf2PasswordHasher : PasswordHasher {
     override fun matches(password: String, encoded: String): Boolean {
         if (password.length !in 15..128 || encoded.length > 256) return false
         val parts = encoded.split(':')
-        return !(parts.size != 4 || parts[0] != "pbkdf2-sha256" || parts[1] != iterations.toString()) && try {
-            val decoder = Base64.getDecoder()
-            val salt = decoder.decode(parts[2])
-            val expected = decoder.decode(parts[3])
-            salt.size == 16 && expected.size == 32 && MessageDigest.isEqual(expected, derive(password, salt))
-        } catch (failure: IllegalArgumentException) {
-            false
-        }
+        return !(parts.size != 4 || parts[0] != "pbkdf2-sha256" || parts[1] != iterations.toString()) &&
+            try {
+                val decoder = Base64.getDecoder()
+                val salt = decoder.decode(parts[2])
+                val expected = decoder.decode(parts[3])
+                salt.size == 16 && expected.size == 32 && MessageDigest.isEqual(expected, derive(password, salt))
+            } catch (_: IllegalArgumentException) {
+                false
+            }
     }
 
     private fun derive(password: String, salt: ByteArray): ByteArray {

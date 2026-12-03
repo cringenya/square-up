@@ -10,8 +10,11 @@ object AdminConfiguration {
             require(!environment[name].isNullOrBlank()) { "$name must not be blank." }
         }
         return AdminAccount(
-            environment.getValue("ADMIN_FIRST_NAME"), environment.getValue("ADMIN_LAST_NAME"),
-            environment.getValue("ADMIN_EMAIL"), environment.getValue("ADMIN_LOGIN"), environment.getValue("ADMIN_PASSWORD")
+            environment.getValue("ADMIN_FIRST_NAME"),
+            environment.getValue("ADMIN_LAST_NAME"),
+            environment.getValue("ADMIN_EMAIL"),
+            environment.getValue("ADMIN_LOGIN"),
+            environment.getValue("ADMIN_PASSWORD"),
         )
     }
 }

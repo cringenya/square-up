@@ -1,10 +1,16 @@
 package squareup
 
+import io.grpc.Grpc
+import io.grpc.InsecureServerCredentials
+import io.grpc.stub.StreamObserver
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import squareup.settlement.v1.CalculateRequest
+import squareup.settlement.v1.CalculateResponse
+import squareup.settlement.v1.SettlementServiceGrpc
 import java.io.IOException
 import java.net.CookieManager
 import java.net.CookiePolicy
@@ -16,6 +22,7 @@ import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,7 +41,7 @@ class ServerProcessTest {
             var savedCalculation = ""
             val cookies = CookieManager(null, CookiePolicy.ACCEPT_ALL)
             val client = HttpClient.newBuilder().cookieHandler(cookies).connectTimeout(Duration.ofSeconds(2)).build()
-            withServer(postgres.getJdbcUrl("postgres", "postgres")) { base ->
+            withServer(postgres.getJdbcUrl("postgres", "postgres")) { base, _ ->
                 val admin = send(client, base, "POST", "/auth/login", """{"login":"admin","password":"$password"}""").obj()
                 val participantId = admin.getValue("participantId").jsonPrimitive.content
                 val event = send(client, base, "POST", "/events", """{"name":"Поездка","participantIds":["$participantId"]}""")
@@ -49,7 +56,7 @@ class ServerProcessTest {
                 assertEquals(200, send(client, base, "GET", "/users/me").statusCode())
             }
             assertTrue(cookies.cookieStore.cookies.isNotEmpty())
-            withServer(postgres.getJdbcUrl("postgres", "postgres")) { base ->
+            withServer(postgres.getJdbcUrl("postgres", "postgres")) { base, _ ->
                 assertEquals(401, send(client, base, "GET", "/users/me").statusCode())
                 assertEquals(200, send(client, base, "POST", "/auth/login", """{"login":"admin","password":"$password"}""").statusCode())
                 assertEquals(200, send(client, base, "GET", "/events/$eventId").statusCode())
@@ -59,17 +66,68 @@ class ServerProcessTest {
         }
     }
 
-    private fun withServer(jdbcUrl: String, block: (String) -> Unit) {
+    @Test
+    fun `shutdown completes an active calculation and refuses new requests`() {
+        val pending = CompletableFuture<StreamObserver<CalculateResponse>>()
+        val grpc = Grpc.newServerBuilderForPort(0, InsecureServerCredentials.create())
+            .addService(object : SettlementServiceGrpc.SettlementServiceImplBase() {
+                override fun calculate(request: CalculateRequest, response: StreamObserver<CalculateResponse>) {
+                    pending.complete(response)
+                }
+            }).build().start()
+        try {
+            EmbeddedPostgres.start().use { postgres ->
+                withServer(postgres.getJdbcUrl("postgres", "postgres"), "127.0.0.1:${grpc.port}") { base, process ->
+                    val cookies = CookieManager(null, CookiePolicy.ACCEPT_ALL)
+                    val client = HttpClient.newBuilder().cookieHandler(cookies).connectTimeout(Duration.ofSeconds(2)).build()
+                    val admin = send(client, base, "POST", "/auth/login", """{"login":"admin","password":"$password"}""").obj()
+                    val participantId = admin.getValue("participantId").jsonPrimitive.content
+                    val event = send(client, base, "POST", "/events", """{"name":"Shutdown","participantIds":["$participantId"]}""").obj()
+                    val calculation = HttpRequest.newBuilder(URI("$base/square-up/events/${event.id}/calculation"))
+                        .timeout(Duration.ofSeconds(5)).build()
+                    val active = client.sendAsync(calculation, HttpResponse.BodyHandlers.ofString())
+                    val response = pending.get(3, TimeUnit.SECONDS)
+
+                    process.destroy()
+                    val probe = HttpRequest.newBuilder(URI("$base/health")).timeout(Duration.ofSeconds(1)).build()
+                    val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(750)
+                    var health = client.send(probe, HttpResponse.BodyHandlers.ofString())
+                    while (health.statusCode() == 200 && System.nanoTime() < deadline) {
+                        Thread.sleep(10)
+                        health = client.send(probe, HttpResponse.BodyHandlers.ofString())
+                    }
+                    assertEquals(503, health.statusCode())
+                    assertFalse(active.isDone)
+                    response.onNext(CalculateResponse.getDefaultInstance())
+                    response.onCompleted()
+                    val finished = active.get(3, TimeUnit.SECONDS)
+                    assertEquals(200, finished.statusCode())
+                    assertEquals(event.id, finished.obj().getValue("eventId").jsonPrimitive.content)
+                    assertTrue(process.waitFor(10, TimeUnit.SECONDS))
+                }
+            }
+        } finally {
+            grpc.shutdownNow()
+            grpc.awaitTermination(5, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun withServer(jdbcUrl: String, settlementTarget: String? = null, block: (String, Process) -> Unit) {
         val port = ServerSocket(0).use { it.localPort }
         val output = Files.createTempFile("squareup-server-", ".log")
         val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
         val builder = ProcessBuilder(java, "-cp", System.getProperty("squareup.runtime.classpath"), "squareup.MainKt")
             .redirectErrorStream(true).redirectOutput(output.toFile())
-        builder.environment().putAll(mapOf(
-            "DB_URL" to jdbcUrl, "DB_USER" to "postgres", "DB_PASSWORD" to "test-only-password",
-            "SERVER_HOST" to "127.0.0.1", "SERVER_PORT" to port.toString(), "SESSION_SECONDS" to "3600", "COOKIE_SECURE" to "false", "LOG_LEVEL" to "WARN",
-            "ADMIN_LOGIN" to "admin", "ADMIN_EMAIL" to "admin@example.test", "ADMIN_PASSWORD" to password, "ADMIN_FIRST_NAME" to "Admin", "ADMIN_LAST_NAME" to "Person"
-        ))
+        builder.environment().putAll(
+            mapOf(
+                "DB_URL" to jdbcUrl, "DB_USER" to "postgres", "DB_PASSWORD" to "test-only-password",
+                "SERVER_HOST" to "127.0.0.1", "SERVER_PORT" to port.toString(), "SESSION_SECONDS" to "3600", "COOKIE_SECURE" to "false", "LOG_LEVEL" to "WARN",
+                "ADMIN_LOGIN" to "admin", "ADMIN_EMAIL" to "admin@example.test", "ADMIN_PASSWORD" to password, "ADMIN_FIRST_NAME" to "Admin", "ADMIN_LAST_NAME" to "Person",
+            ),
+        )
+        builder.environment().remove("KAFKA_BOOTSTRAP")
+        builder.environment().remove("SETTLEMENT_TARGET")
+        settlementTarget?.let { builder.environment()["SETTLEMENT_TARGET"] = it }
         val process = builder.start()
         try {
             val base = "http://127.0.0.1:$port"
@@ -79,13 +137,13 @@ class ServerProcessTest {
             while (!ready && process.isAlive && System.nanoTime() < deadline) {
                 try {
                     ready = probe.send(HttpRequest.newBuilder(URI("$base/health")).timeout(Duration.ofSeconds(1)).GET().build(), HttpResponse.BodyHandlers.ofString()).statusCode() == 200
-                } catch (failure: IOException) {
+                } catch (_: IOException) {
                     ready = false
                 }
                 if (!ready) Thread.sleep(50)
             }
             assertTrue(ready, Files.readString(output))
-            block(base)
+            block(base, process)
         } finally {
             process.destroy()
             if (!process.waitFor(10, TimeUnit.SECONDS)) {

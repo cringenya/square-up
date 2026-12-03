@@ -17,7 +17,12 @@ data class ParticipantResponse(val id: String, val firstName: String, val lastNa
 data class EventParticipantResponse(val id: String, val firstName: String, val lastName: String, val registered: Boolean)
 
 fun ParticipantProfile.toResponse(): ParticipantResponse = ParticipantResponse(
-    id.toString(), firstName, lastName, userId?.toString(), eventIds.mapTo(mutableSetOf()) { it.toString() }, expenseIds.mapTo(mutableSetOf()) { it.toString() }
+    id.toString(),
+    firstName,
+    lastName,
+    userId?.toString(),
+    eventIds.mapTo(mutableSetOf()) { it.toString() },
+    expenseIds.mapTo(mutableSetOf()) { it.toString() },
 )
 
 fun EventParticipant.toResponse(): EventParticipantResponse = EventParticipantResponse(id.toString(), firstName, lastName, registered)

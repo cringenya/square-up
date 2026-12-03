@@ -2,9 +2,9 @@ package squareup.persistence
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import org.flywaydb.core.api.FlywayException
+import squareup.application.exception.ValidationFailure
 import java.sql.Connection
 import java.sql.SQLException
-import squareup.application.exception.ValidationFailure
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
@@ -28,6 +28,7 @@ class JdbcDatabaseTest {
             }
         }
     }
+
     @Test
     fun `applies migrations before accepting transactions`() {
         withDatabase { database, _ ->
@@ -116,10 +117,13 @@ class JdbcDatabaseTest {
     fun `returns connections after success failure and nullable result`() {
         withDatabase { database, _ ->
             var successfulConnection: Connection? = null
-            assertEquals(null, database.transaction { connection ->
-                successfulConnection = connection
-                null
-            })
+            assertEquals(
+                null,
+                database.transaction { connection ->
+                    successfulConnection = connection
+                    null
+                },
+            )
             assertTrue(requireNotNull(successfulConnection).isClosed)
 
             var failedConnection: Connection? = null
@@ -243,17 +247,15 @@ class JdbcDatabaseTest {
     private fun config(
         postgres: EmbeddedPostgres,
         locations: List<String> = listOf("classpath:db/transactions"),
-        maximumPoolSize: Int = 1
-    ): DatabaseConfig {
-        return DatabaseConfig(
-            jdbcUrl = postgres.getJdbcUrl("postgres", "postgres"),
-            username = "postgres",
-            password = "",
-            migrationLocations = locations,
-            maximumPoolSize = maximumPoolSize,
-            connectionTimeoutMillis = 250
-        )
-    }
+        maximumPoolSize: Int = 1,
+    ): DatabaseConfig = DatabaseConfig(
+        jdbcUrl = postgres.getJdbcUrl("postgres", "postgres"),
+        username = "postgres",
+        password = "",
+        migrationLocations = locations,
+        maximumPoolSize = maximumPoolSize,
+        connectionTimeoutMillis = 250,
+    )
 
     private fun insert(connection: Connection, id: Int, label: String) {
         connection.prepareStatement("INSERT INTO transaction_records (id, label) VALUES (?, ?)").use { statement ->
@@ -263,25 +265,21 @@ class JdbcDatabaseTest {
         }
     }
 
-    private fun recordIds(database: JdbcDatabase): List<Int> {
-        return database.transaction { connection ->
-            connection.prepareStatement("SELECT id FROM transaction_records ORDER BY id").use { statement ->
-                statement.executeQuery().use { result ->
-                    buildList {
-                        while (result.next()) add(result.getInt(1))
-                    }
+    private fun recordIds(database: JdbcDatabase): List<Int> = database.transaction { connection ->
+        connection.prepareStatement("SELECT id FROM transaction_records ORDER BY id").use { statement ->
+            statement.executeQuery().use { result ->
+                buildList {
+                    while (result.next()) add(result.getInt(1))
                 }
             }
         }
     }
 
-    private fun otherConnections(postgres: EmbeddedPostgres): Int {
-        return postgres.postgresDatabase.connection.use { connection ->
-            connection.prepareStatement("SELECT count(1) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()").use { statement ->
-                statement.executeQuery().use { result ->
-                    check(result.next()) { "Connection count must be returned." }
-                    result.getInt(1)
-                }
+    private fun otherConnections(postgres: EmbeddedPostgres): Int = postgres.postgresDatabase.connection.use { connection ->
+        connection.prepareStatement("SELECT count(1) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()").use { statement ->
+            statement.executeQuery().use { result ->
+                check(result.next()) { "Connection count must be returned." }
+                result.getInt(1)
             }
         }
     }

@@ -1,7 +1,7 @@
 package squareup.application.repository
 
-import kotlin.uuid.Uuid
 import squareup.domain.user.Participant
+import kotlin.uuid.Uuid
 
 interface ParticipantRepository {
     fun findById(id: Uuid): Participant?

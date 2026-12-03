@@ -28,7 +28,7 @@ class R2dbcParticipantRepository(private val sql: R2dbcOperations) : ReactivePar
         check(cached == null || participant.replaces(cached)) { "Cannot save another instance with an already loaded id." }
         sql.update(
             "INSERT INTO public.participants (id, first_name, last_name) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name",
-            listOf(id, participant.getFirstName(), participant.getLastName())
+            listOf(id, participant.getFirstName(), participant.getLastName()),
         ).awaitSingle()
         loaded[id] = participant
     }
@@ -54,7 +54,7 @@ class R2dbcParticipantRepository(private val sql: R2dbcOperations) : ReactivePar
                 .awaitSingle().mapTo(mutableSetOf()) { it.uuid("event_id") }
             val expenseIds = sql.query(
                 "SELECT e.id FROM public.expenses e WHERE e.author_id = ? OR e.payer_id = ? OR EXISTS (SELECT 1 FROM public.expense_shares s WHERE s.expense_id = e.id AND s.participant_id = ?) ORDER BY e.id",
-                listOf(id, id, id)
+                listOf(id, id, id),
             ).awaitSingle().mapTo(mutableSetOf()) { it.uuid("id") }
             Participant.restore(row.string("first_name"), row.string("last_name"), id, row.optionalUuid("user_id"), eventIds, expenseIds)
                 .also { loaded[id] = it }

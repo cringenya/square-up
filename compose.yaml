@@ -15,6 +15,38 @@ services:
       timeout: 3s
       retries: 20
       start_period: 5s
+  kafka:
+    image: apache/kafka:4.1.2
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 5s
+      timeout: 5s
+      start_period: 10s
+      retries: 20
+  settlement:
+    build:
+      context: ./server
+      dockerfile: settlement-service/Dockerfile
+    environment:
+      SETTLEMENT_PORT: 9090
+    stop_grace_period: 10s
   api:
     build:
       context: ./server
@@ -23,6 +55,8 @@ services:
       DB_USER: ${DB_USER:-squareup}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
       SERVER_HOST: 0.0.0.0
+      SETTLEMENT_TARGET: settlement:9090
+      KAFKA_BOOTSTRAP: kafka:9092
       SERVER_PORT: ${SERVER_PORT:-8080}
       SESSION_SECONDS: ${SESSION_SECONDS:-3600}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -34,9 +68,26 @@ services:
       ADMIN_LAST_NAME: ${ADMIN_LAST_NAME:?ADMIN_LAST_NAME must be set}
     ports:
       - "127.0.0.1:${SERVER_PORT:-8080}:${SERVER_PORT:-8080}"
+    healthcheck:
+      test: [
+        "CMD", "bash", "-ec",
+        'exec 3<>/dev/tcp/127.0.0.1/"$$SERVER_PORT";
+        printf ''GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'' >&3;
+        read -r status <&3;
+        [[ "$$status" == "HTTP/1.1 200 "* ]]'
+      ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
     depends_on:
       db:
         condition: service_healthy
-    stop_grace_period: 10s
+      settlement:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+    stop_grace_period: 32s
 volumes:
   postgres_data:
+  kafka_data:

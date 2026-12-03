@@ -3,6 +3,8 @@ package squareup.api.event
 import kotlinx.serialization.Serializable
 import squareup.application.event.EventProfile
 import squareup.application.event.Settlement
+import squareup.application.project.BalanceDetail
+import squareup.application.project.SettlementRound
 
 @Serializable
 data class CreateEventRequest(val name: String, val participantIds: Set<String> = emptySet())
@@ -20,13 +22,24 @@ data class BalanceResponse(val participantId: String, val paidKopecks: Long, val
 data class TransferResponse(val fromParticipantId: String, val toParticipantId: String, val amountKopecks: Long)
 
 @Serializable
-data class CalculationResponse(val eventId: String, val balances: List<BalanceResponse>, val transfers: List<TransferResponse>)
+data class CalculationResponse(
+    val eventId: String,
+    val balances: List<BalanceResponse>,
+    val transfers: List<TransferResponse>,
+    val details: List<BalanceDetail> = emptyList(),
+    val rounds: List<SettlementRound> = emptyList(),
+    val remainingBalances: List<BalanceResponse> = emptyList(),
+)
 
 fun EventProfile.toResponse(): EventResponse = EventResponse(
-    id.toString(), name, participantIds.mapTo(mutableSetOf()) { it.toString() }, expenseIds.map { it.toString() }
+    id.toString(),
+    name,
+    participantIds.mapTo(mutableSetOf()) { it.toString() },
+    expenseIds.map { it.toString() },
 )
 
 fun Settlement.toResponse(): CalculationResponse = CalculationResponse(
-    eventId.toString(), balances.map { BalanceResponse(it.participantId.toString(), it.paidKopecks, it.shareKopecks, it.debtKopecks) },
-    transfers.map { TransferResponse(it.fromParticipantId.toString(), it.toParticipantId.toString(), it.amountKopecks) }
+    eventId.toString(),
+    balances.map { BalanceResponse(it.participantId.toString(), it.paidKopecks, it.shareKopecks, it.debtKopecks) },
+    transfers.map { TransferResponse(it.fromParticipantId.toString(), it.toParticipantId.toString(), it.amountKopecks) },
 )

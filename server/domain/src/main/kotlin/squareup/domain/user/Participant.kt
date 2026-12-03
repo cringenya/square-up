@@ -11,8 +11,8 @@ class Participant private constructor(
     private val userId: Uuid? = null,
     eventIds: Set<Uuid> = emptySet(),
     expenseIds: Set<Uuid> = emptySet(),
-    private val previous: Participant? = null
-    ) {
+    private val previous: Participant? = null,
+) {
     private val eventIds = eventIds.toMutableSet()
     private val expenseIds = expenseIds.toMutableSet()
 
@@ -29,7 +29,7 @@ class Participant private constructor(
             participantId: Uuid,
             userId: Uuid?,
             eventIds: Set<Uuid>,
-            expenseIds: Set<Uuid>
+            expenseIds: Set<Uuid>,
         ): Participant {
             require(firstName.isNotBlank()) { "Participant's first name must not be blank." }
             require(lastName.isNotBlank()) { "Participant's last name must not be blank." }
@@ -37,17 +37,11 @@ class Participant private constructor(
         }
     }
 
-    fun getParticipantId(): Uuid {
-        return participantId
-    }
+    fun getParticipantId(): Uuid = participantId
 
-    fun hasUserId() : Boolean {
-        return userId != null
-    }
+    fun hasUserId(): Boolean = userId != null
 
-    fun getUserId(): Uuid {
-        return userId ?: throw IllegalStateException("No User has registered as Participant $firstName $lastName.")
-    }
+    fun getUserId(): Uuid = userId ?: throw IllegalStateException("No User has registered as Participant $firstName $lastName.")
 
     fun linkUser(user: User): Participant {
         require(user.getParticipantId() == participantId) { "User must reference this participant." }
@@ -101,13 +95,9 @@ class Participant private constructor(
 
     fun getExpenseIds(): Set<Uuid> = expenseIds.toSet()
 
-    fun getFirstName(): String {
-        return firstName
-    }
+    fun getFirstName(): String = firstName
 
-    fun getLastName(): String {
-        return lastName
-    }
+    fun getLastName(): String = lastName
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -118,11 +108,7 @@ class Participant private constructor(
         return participantId == other.participantId
     }
 
-    override fun hashCode(): Int {
-        return participantId.hashCode()
-    }
+    override fun hashCode(): Int = participantId.hashCode()
 
-    override fun toString(): String {
-        return "Participant $firstName $lastName"
-    }
+    override fun toString(): String = "Participant $firstName $lastName"
 }

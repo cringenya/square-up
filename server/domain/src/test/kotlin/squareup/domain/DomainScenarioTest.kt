@@ -75,7 +75,12 @@ class DomainScenarioTest {
         val expenseIds = mutableSetOf(expenseId)
 
         val participant = Participant.restore(
-            "Anna", "Ivanova", participantId, userId, eventIds, expenseIds
+            "Anna",
+            "Ivanova",
+            participantId,
+            userId,
+            eventIds,
+            expenseIds,
         )
         eventIds.clear()
         expenseIds.clear()
@@ -191,7 +196,7 @@ class DomainScenarioTest {
             author,
             event,
             shares,
-            expense.getId()
+            expense.getId(),
         )
 
         assertEquals(shares, restored.getShares())
@@ -214,7 +219,7 @@ class DomainScenarioTest {
 
         assertEquals(
             mapOf(author.getParticipantId() to Money(50u), guest.getParticipantId() to Money(50u)),
-            expense.getShares()
+            expense.getShares(),
         )
         assertEquals(setOf(author.getParticipantId(), guest.getParticipantId()), expense.getDebtorIds())
     }
@@ -372,7 +377,14 @@ class DomainScenarioTest {
         val shares = mutableMapOf(author.getParticipantId() to Money(50u), guest.getParticipantId() to Money(51u))
 
         val expense = Expense.Builder().restore(
-            "Dinner", Money(101u), author, debtors, author, event, shares, expenseId
+            "Dinner",
+            Money(101u),
+            author,
+            debtors,
+            author,
+            event,
+            shares,
+            expenseId,
         )
         debtors.clear()
         shares.clear()
@@ -396,12 +408,19 @@ class DomainScenarioTest {
         val invalidShares = listOf(
             mutableMapOf(author.getParticipantId() to Money(1u)),
             mutableMapOf(author.getParticipantId() to Money(1u), guest.getParticipantId() to Money(1u)),
-            mutableMapOf(author.getParticipantId() to Money(UInt.MAX_VALUE), guest.getParticipantId() to Money(2u))
+            mutableMapOf(author.getParticipantId() to Money(UInt.MAX_VALUE), guest.getParticipantId() to Money(2u)),
         )
         for (shares in invalidShares) {
             assertFailsWith<IllegalArgumentException> {
                 Expense.Builder().restore(
-                    "Dinner", Money(1u), author, debtors, author, event, shares, Uuid.random()
+                    "Dinner",
+                    Money(1u),
+                    author,
+                    debtors,
+                    author,
+                    event,
+                    shares,
+                    Uuid.random(),
                 )
             }
         }
@@ -485,5 +504,4 @@ class DomainScenarioTest {
         assertEquals(Money(0u), Money(1u) - Money(1u))
         assertEquals(Money(0u), Money(UInt.MAX_VALUE).times(0))
     }
-
 }

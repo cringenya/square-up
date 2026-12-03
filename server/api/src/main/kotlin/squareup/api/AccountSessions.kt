@@ -7,8 +7,8 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.install
-import io.ktor.server.plugins.origin
 import io.ktor.server.plugins.UnsupportedMediaTypeException
+import io.ktor.server.plugins.origin
 import io.ktor.server.request.contentType
 import io.ktor.server.request.host
 import io.ktor.server.request.httpMethod
@@ -20,9 +20,9 @@ import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
 import kotlinx.serialization.Serializable
-import squareup.application.exception.AccessDeniedFailure
 import squareup.application.account.AccountLogin
 import squareup.application.account.AccountService
+import squareup.application.exception.AccessDeniedFailure
 import squareup.application.exception.AuthenticationFailure
 import squareup.application.security.SessionManager
 import java.net.URI
@@ -44,8 +44,7 @@ fun Application.configureAccountSessions(sessions: SessionManager, secureCookies
     install(AccountRequestProtection)
 }
 
-fun ApplicationCall.requireAccountSession(): String =
-    accountSessionId() ?: throw AuthenticationFailure()
+fun ApplicationCall.requireAccountSession(): String = accountSessionId() ?: throw AuthenticationFailure()
 
 fun ApplicationCall.setAccountSession(login: AccountLogin, accounts: AccountService) {
     val previous = accountSessionId()
@@ -59,12 +58,10 @@ fun ApplicationCall.clearAccountSession(accounts: AccountService) {
     sessions.clear<SessionCookie>()
 }
 
-private fun ApplicationCall.accountSessionId(): String? {
-    return try {
-        sessions.get<SessionCookie>()?.id
-    } catch (failure: IllegalArgumentException) {
-        null
-    }
+private fun ApplicationCall.accountSessionId(): String? = try {
+    sessions.get<SessionCookie>()?.id
+} catch (_: IllegalArgumentException) {
+    null
 }
 
 private val AccountRequestProtection = createApplicationPlugin("AccountRequestProtection") {
@@ -84,14 +81,22 @@ private val AccountRequestProtection = createApplicationPlugin("AccountRequestPr
     }
 }
 
-private fun hasSameOrigin(call: ApplicationCall, value: String): Boolean {
-    return try {
-        val origin = URI(value)
-        val port = if (origin.port != -1) origin.port else if (origin.scheme == "https") 443 else 80
-        origin.scheme == call.request.origin.scheme && origin.host.equals(call.request.host(), ignoreCase = true) &&
-            port == call.request.port() && origin.rawUserInfo == null && origin.rawQuery == null &&
-            origin.rawFragment == null && origin.rawPath.isNullOrEmpty()
-    } catch (failure: URISyntaxException) {
-        false
+private fun hasSameOrigin(call: ApplicationCall, value: String): Boolean = try {
+    val origin = URI(value)
+    val port = if (origin.port != -1) {
+        origin.port
+    } else if (origin.scheme == "https") {
+        443
+    } else {
+        80
     }
+    origin.scheme == call.request.origin.scheme &&
+        origin.host.equals(call.request.host(), ignoreCase = true) &&
+        port == call.request.port() &&
+        origin.rawUserInfo == null &&
+        origin.rawQuery == null &&
+        origin.rawFragment == null &&
+        origin.rawPath.isNullOrEmpty()
+} catch (_: URISyntaxException) {
+    false
 }

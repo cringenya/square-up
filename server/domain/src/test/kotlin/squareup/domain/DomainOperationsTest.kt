@@ -59,7 +59,7 @@ class DomainOperationsTest {
             { user.update(firstName = "Maria", login = " ") },
             { user.update(firstName = "Maria", passwordHash = " ") },
             { user.update(firstName = " ", login = "Changed") },
-            { user.update(firstName = "Maria", lastName = " ", login = "Changed") }
+            { user.update(firstName = "Maria", lastName = " ", login = "Changed") },
         )
 
         for (operation in operations) {
@@ -74,7 +74,12 @@ class DomainOperationsTest {
         val participant = user.getParticipant()
 
         val restored = User.Builder().restore(
-            user.getEmail(), user.getLogin(), user.getPasswordHash(), participant, user.getId(), UserRole.ADMIN
+            user.getEmail(),
+            user.getLogin(),
+            user.getPasswordHash(),
+            participant,
+            user.getId(),
+            UserRole.ADMIN,
         )
 
         assertEquals(UserRole.ADMIN, restored.getRole())
@@ -188,7 +193,7 @@ class DomainOperationsTest {
         val contexts = listOf(
             contextOf(author),
             contextOf(author, guest, outsider),
-            mapOf(author.getParticipantId() to author, guest.getParticipantId() to outsider)
+            mapOf(author.getParticipantId() to author, guest.getParticipantId() to outsider),
         )
 
         for (context in contexts) {
@@ -215,8 +220,13 @@ class DomainOperationsTest {
     }
 
     private fun userState(user: User): List<Any> = listOf(
-        user.getId(), user.getParticipantId(), user.getFirstName(), user.getLastName(),
-        user.getEmail(), user.getLogin(), user.getPasswordHash(), user.getRole()
+        user.getId(),
+        user.getParticipantId(),
+        user.getFirstName(),
+        user.getLastName(),
+        user.getEmail(),
+        user.getLogin(),
+        user.getPasswordHash(),
+        user.getRole(),
     )
-
 }

@@ -1,9 +1,11 @@
 package squareup.persistence
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
+import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.FlywayException
 import org.postgresql.util.PSQLException
 import java.sql.Connection
+import java.sql.DriverManager
 import java.sql.ResultSet
 import java.sql.SQLException
 import java.util.UUID
@@ -25,8 +27,8 @@ class SchemaMigrationTest {
                 it.getString(1)
             }
             assertEquals(
-                listOf("event_participants", "events", "expense_shares", "expenses", "flyway_schema_history", "participants", "users"),
-                tables
+                listOf("document_chunks", "event_participants", "event_records", "events", "expense_shares", "expenses", "feed_outbox", "flyway_schema_history", "participants", "users"),
+                tables,
             )
             assertEquals(0L, query(database, "SELECT count(1) FROM public.users") { it.getLong(1) }.single())
         }
@@ -49,9 +51,12 @@ class SchemaMigrationTest {
             assertViolation("23505", "uq_users_login") {
                 database.transaction { insertUser(it, UUID.randomUUID(), third, "Masha") }
             }
-            assertEquals(listOf("Masha", "masha"), query(database, "SELECT login FROM public.users ORDER BY login") {
-                it.getString(1)
-            })
+            assertEquals(
+                listOf("Masha", "masha"),
+                query(database, "SELECT login FROM public.users ORDER BY login") {
+                    it.getString(1)
+                },
+            )
         }
     }
 
@@ -62,9 +67,12 @@ class SchemaMigrationTest {
             assertViolation("23505", "uq_users_participant_id") {
                 database.transaction { insertUser(it, UUID.randomUUID(), fixture.author, "another") }
             }
-            assertEquals(listOf(fixture.user), query(database, "SELECT id FROM public.users WHERE participant_id = ?", listOf(fixture.author)) {
-                it.getObject(1, UUID::class.java)
-            })
+            assertEquals(
+                listOf(fixture.user),
+                query(database, "SELECT id FROM public.users WHERE participant_id = ?", listOf(fixture.author)) {
+                    it.getObject(1, UUID::class.java)
+                },
+            )
         }
     }
 
@@ -80,7 +88,7 @@ class SchemaMigrationTest {
                 "UPDATE public.users SET password_hash = ' ' WHERE id = ?" to fixture.user,
                 "UPDATE public.users SET role = 'OWNER' WHERE id = ?" to fixture.user,
                 "UPDATE public.events SET name = ' ' WHERE id = ?" to fixture.event,
-                "UPDATE public.expenses SET name = '' WHERE id = ?" to fixture.expense
+                "UPDATE public.expenses SET name = '' WHERE id = ?" to fixture.expense,
             )
             for ((sql, id) in invalidUpdates) {
                 assertViolation("23514") { execute(database, sql, listOf(id)) }
@@ -89,9 +97,12 @@ class SchemaMigrationTest {
                 execute(database, "UPDATE public.event_participants SET active = NULL WHERE event_id = ?", listOf(fixture.event))
             }
             execute(database, "UPDATE public.users SET role = 'ADMIN' WHERE id = ?", listOf(fixture.user))
-            assertEquals(listOf("ADMIN"), query(database, "SELECT role FROM public.users WHERE id = ?", listOf(fixture.user)) {
-                it.getString(1)
-            })
+            assertEquals(
+                listOf("ADMIN"),
+                query(database, "SELECT role FROM public.users WHERE id = ?", listOf(fixture.user)) {
+                    it.getString(1)
+                },
+            )
         }
     }
 
@@ -104,12 +115,18 @@ class SchemaMigrationTest {
                 execute(connection, "UPDATE public.expense_shares SET amount_kopecks = ? WHERE expense_id = ? AND participant_id = ?", listOf(4_294_967_295L, fixture.expense, fixture.debtor))
                 execute(connection, "UPDATE public.expense_shares SET amount_kopecks = 0 WHERE expense_id = ? AND participant_id = ?", listOf(fixture.expense, fixture.payer))
             }
-            assertEquals(listOf(4_294_967_295L), query(database, "SELECT amount_kopecks FROM public.expenses WHERE id = ?", listOf(fixture.expense)) {
-                it.getLong(1)
-            })
-            assertEquals(listOf(0L, 4_294_967_295L), query(database, "SELECT amount_kopecks FROM public.expense_shares WHERE expense_id = ? ORDER BY amount_kopecks", listOf(fixture.expense)) {
-                it.getLong(1)
-            })
+            assertEquals(
+                listOf(4_294_967_295L),
+                query(database, "SELECT amount_kopecks FROM public.expenses WHERE id = ?", listOf(fixture.expense)) {
+                    it.getLong(1)
+                },
+            )
+            assertEquals(
+                listOf(0L, 4_294_967_295L),
+                query(database, "SELECT amount_kopecks FROM public.expense_shares WHERE expense_id = ? ORDER BY amount_kopecks", listOf(fixture.expense)) {
+                    it.getLong(1)
+                },
+            )
 
             for (amount in listOf(-1L, 0L, 4_294_967_296L)) {
                 assertViolation("23514", "ck_expenses_amount") {
@@ -137,7 +154,7 @@ class SchemaMigrationTest {
                 "UPDATE public.expenses SET payer_id = ? WHERE id = ?" to fixture.expense,
                 "UPDATE public.expenses SET author_id = ? WHERE id = ?" to fixture.expense,
                 "UPDATE public.expense_shares SET expense_id = ? WHERE participant_id = ?" to fixture.debtor,
-                "UPDATE public.expense_shares SET participant_id = ? WHERE participant_id = ?" to fixture.debtor
+                "UPDATE public.expense_shares SET participant_id = ? WHERE participant_id = ?" to fixture.debtor,
             )
             for ((sql, id) in invalidUpdates) {
                 assertViolation("23503") { execute(database, sql, listOf(missing, id)) }
@@ -173,9 +190,12 @@ class SchemaMigrationTest {
             assertViolation("23503") {
                 execute(database, "DELETE FROM public.expenses WHERE id = ?", listOf(fixture.expense))
             }
-            assertEquals(listOf(1L), query(database, "SELECT count(1) FROM public.expenses WHERE id = ?", listOf(fixture.expense)) {
-                it.getLong(1)
-            })
+            assertEquals(
+                listOf(1L),
+                query(database, "SELECT count(1) FROM public.expenses WHERE id = ?", listOf(fixture.expense)) {
+                    it.getLong(1)
+                },
+            )
             assertEquals(listOf(1L, 100L), storedShares(database, fixture.expense))
         }
     }
@@ -186,12 +206,18 @@ class SchemaMigrationTest {
             val fixture = createFixture(database)
             execute(database, "UPDATE public.event_participants SET active = FALSE WHERE event_id = ? AND participant_id = ?", listOf(fixture.event, fixture.debtor))
 
-            assertEquals(emptyList(), query(database, "SELECT event_id FROM public.event_participants WHERE participant_id = ? AND active", listOf(fixture.debtor)) {
-                it.getObject(1, UUID::class.java)
-            })
-            assertEquals(listOf(fixture.event), query(database, "SELECT event_id FROM public.event_participants WHERE participant_id = ?", listOf(fixture.debtor)) {
-                it.getObject(1, UUID::class.java)
-            })
+            assertEquals(
+                emptyList(),
+                query(database, "SELECT event_id FROM public.event_participants WHERE participant_id = ? AND active", listOf(fixture.debtor)) {
+                    it.getObject(1, UUID::class.java)
+                },
+            )
+            assertEquals(
+                listOf(fixture.event),
+                query(database, "SELECT event_id FROM public.event_participants WHERE participant_id = ?", listOf(fixture.debtor)) {
+                    it.getObject(1, UUID::class.java)
+                },
+            )
             assertEquals(listOf(fixture.expense), expenseHistory(database, fixture.debtor))
             assertEquals(listOf(1L, 100L), storedShares(database, fixture.expense))
         }
@@ -255,31 +281,60 @@ class SchemaMigrationTest {
     @Test
     fun `reopens migrated database preserving ids memberships and stored shares`() {
         EmbeddedPostgres.start().use { postgres ->
-            val config = config(postgres)
+            val config = config(postgres, detectLegacyMigrations = true)
             val fixture = JdbcDatabase(config).use { createFixture(it) }
             JdbcDatabase(config).use { database ->
                 assertEquals(listOf(1L, 100L), storedShares(database, fixture.expense))
                 assertEquals(listOf(fixture.expense), expenseHistory(database, fixture.author))
-                assertEquals(listOf(3L), query(database, "SELECT count(1) FROM public.event_participants WHERE event_id = ? AND active", listOf(fixture.event)) {
-                    it.getLong(1)
-                })
-                assertEquals(listOf("1", "2", "3"), query(database, "SELECT version FROM public.flyway_schema_history WHERE success") {
-                    it.getString(1)
-                })
+                assertEquals(
+                    listOf(3L),
+                    query(database, "SELECT count(1) FROM public.event_participants WHERE event_id = ? AND active", listOf(fixture.event)) {
+                        it.getLong(1)
+                    },
+                )
+                assertEquals(
+                    listOf("1", "2", "3", "4"),
+                    query(database, "SELECT version FROM public.flyway_schema_history WHERE success") {
+                        it.getString(1)
+                    },
+                )
             }
         }
     }
 
     @Test
-    fun `keeps legacy V1 history and data without rewriting it`() {
+    fun `upgrades legacy V1 under automatic selection without rewriting history or data`() {
         EmbeddedPostgres.start().use { postgres ->
-            val legacy = DatabaseConfig(postgres.getJdbcUrl("postgres", "postgres"), "postgres", "",
-                listOf("classpath:db/legacy"))
-            val fixture = JdbcDatabase(legacy).use { createFixture(it) }
+            val legacy = DatabaseConfig(
+                postgres.getJdbcUrl("postgres", "postgres"),
+                "postgres",
+                "",
+                listOf("classpath:db/legacy"),
+            )
+            Flyway.configure()
+                .dataSource(legacy.jdbcUrl, legacy.username, legacy.password)
+                .locations(*legacy.migrationLocations.toTypedArray())
+                .load()
+                .migrate()
+            val fixture = DriverManager.getConnection(legacy.jdbcUrl, legacy.username, legacy.password).use(::createFixture)
             assertFailsWith<FlywayException> { JdbcDatabase(config(postgres)) }
+            val automatic = config(postgres, detectLegacyMigrations = true)
+            R2dbcDatabase(automatic).close()
             JdbcDatabase(legacy).use { database ->
-                assertEquals(listOf("1"), query(database, "SELECT version FROM public.flyway_schema_history WHERE success") { it.getString(1) })
+                assertTrue(database.enableProjectWorkflows)
+                assertEquals(
+                    listOf("1", "4"),
+                    query(database, "SELECT version FROM public.flyway_schema_history WHERE success ORDER BY installed_rank") { it.getString(1) },
+                )
+                assertEquals(
+                    listOf("V1__initial_schema.sql" to 459803561),
+                    query(database, "SELECT script, checksum FROM public.flyway_schema_history WHERE version = '1'") {
+                        it.getString(1) to it.getInt(2)
+                    },
+                )
                 assertEquals(listOf(1L, 100L), storedShares(database, fixture.expense))
+                assertEquals(listOf(fixture.expense), expenseHistory(database, fixture.author))
+                assertEquals(listOf(0L), query(database, "SELECT count(1) FROM public.feed_outbox") { it.getLong(1) })
             }
         }
     }
@@ -290,7 +345,7 @@ class SchemaMigrationTest {
         firstLogin: String,
         secondParticipant: UUID,
         secondLogin: String,
-        constraint: String
+        constraint: String,
     ) {
         val inserted = CountDownLatch(1)
         val secondStarted = CountDownLatch(1)
@@ -325,19 +380,19 @@ class SchemaMigrationTest {
         }
     }
 
-    private fun createFixture(database: JdbcDatabase): Fixture {
+    private fun createFixture(database: JdbcDatabase): Fixture = database.transaction(::createFixture)
+
+    private fun createFixture(connection: Connection): Fixture {
         val fixture = Fixture()
-        database.transaction { connection ->
-            for (id in listOf(fixture.author, fixture.payer, fixture.debtor)) insertParticipant(connection, id)
-            insertUser(connection, fixture.user, fixture.author, "author")
-            execute(connection, "INSERT INTO public.events (id, name) VALUES (?, ?)", listOf(fixture.event, "Trip"))
-            for (id in listOf(fixture.author, fixture.payer, fixture.debtor)) {
-                execute(connection, "INSERT INTO public.event_participants (event_id, participant_id, active) VALUES (?, ?, TRUE)", listOf(fixture.event, id))
-            }
-            insertExpense(connection, fixture.expense, fixture)
-            insertShare(connection, fixture.expense, fixture.payer, 1)
-            insertShare(connection, fixture.expense, fixture.debtor, 100)
+        for (id in listOf(fixture.author, fixture.payer, fixture.debtor)) insertParticipant(connection, id)
+        insertUser(connection, fixture.user, fixture.author, "author")
+        execute(connection, "INSERT INTO public.events (id, name) VALUES (?, ?)", listOf(fixture.event, "Trip"))
+        for (id in listOf(fixture.author, fixture.payer, fixture.debtor)) {
+            execute(connection, "INSERT INTO public.event_participants (event_id, participant_id, active) VALUES (?, ?, TRUE)", listOf(fixture.event, id))
         }
+        insertExpense(connection, fixture.expense, fixture)
+        insertShare(connection, fixture.expense, fixture.payer, 1)
+        insertShare(connection, fixture.expense, fixture.debtor, 100)
         return fixture
     }
 
@@ -357,16 +412,12 @@ class SchemaMigrationTest {
         execute(connection, "INSERT INTO public.expense_shares (expense_id, participant_id, amount_kopecks) VALUES (?, ?, ?)", listOf(expenseId, participantId, amount))
     }
 
-    private fun storedShares(database: JdbcDatabase, expenseId: UUID): List<Long> {
-        return query(database, "SELECT amount_kopecks FROM public.expense_shares WHERE expense_id = ? ORDER BY amount_kopecks", listOf(expenseId)) {
-            it.getLong(1)
-        }
+    private fun storedShares(database: JdbcDatabase, expenseId: UUID): List<Long> = query(database, "SELECT amount_kopecks FROM public.expense_shares WHERE expense_id = ? ORDER BY amount_kopecks", listOf(expenseId)) {
+        it.getLong(1)
     }
 
-    private fun expenseHistory(database: JdbcDatabase, participantId: UUID): List<UUID> {
-        return query(database, "SELECT e.id FROM public.expenses e WHERE e.author_id = ? OR e.payer_id = ? OR EXISTS (SELECT 1 FROM public.expense_shares s WHERE s.expense_id = e.id AND s.participant_id = ?) ORDER BY e.id", listOf(participantId, participantId, participantId)) {
-            it.getObject(1, UUID::class.java)
-        }
+    private fun expenseHistory(database: JdbcDatabase, participantId: UUID): List<UUID> = query(database, "SELECT e.id FROM public.expenses e WHERE e.author_id = ? OR e.payer_id = ? OR EXISTS (SELECT 1 FROM public.expense_shares s WHERE s.expense_id = e.id AND s.participant_id = ?) ORDER BY e.id", listOf(participantId, participantId, participantId)) {
+        it.getObject(1, UUID::class.java)
     }
 
     private fun assertViolation(state: String, constraint: String? = null, block: () -> Unit) {
@@ -375,30 +426,24 @@ class SchemaMigrationTest {
         if (constraint != null) assertEquals(constraint, assertIs<PSQLException>(failure).serverErrorMessage?.constraint)
     }
 
-    private fun execute(database: JdbcDatabase, sql: String, values: List<Any?> = emptyList()): Int {
-        return database.transaction { execute(it, sql, values) }
-    }
+    private fun execute(database: JdbcDatabase, sql: String, values: List<Any?> = emptyList()): Int = database.transaction { execute(it, sql, values) }
 
-    private fun execute(connection: Connection, sql: String, values: List<Any?> = emptyList()): Int {
-        return connection.prepareStatement(sql).use { statement ->
-            values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
-            statement.executeUpdate()
-        }
+    private fun execute(connection: Connection, sql: String, values: List<Any?> = emptyList()): Int = connection.prepareStatement(sql).use { statement ->
+        values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+        statement.executeUpdate()
     }
 
     private fun <T> query(
         database: JdbcDatabase,
         sql: String,
         values: List<Any?> = emptyList(),
-        readRow: (ResultSet) -> T
-    ): List<T> {
-        return database.transaction { connection ->
-            connection.prepareStatement(sql).use { statement ->
-                values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
-                statement.executeQuery().use { result ->
-                    buildList {
-                        while (result.next()) add(readRow(result))
-                    }
+        readRow: (ResultSet) -> T,
+    ): List<T> = database.transaction { connection ->
+        connection.prepareStatement(sql).use { statement ->
+            values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+            statement.executeQuery().use { result ->
+                buildList {
+                    while (result.next()) add(readRow(result))
                 }
             }
         }
@@ -406,16 +451,19 @@ class SchemaMigrationTest {
 
     private fun withDatabase(block: (JdbcDatabase) -> Unit) = withTestDatabase(1, block)
 
-    private fun config(postgres: EmbeddedPostgres, maximumPoolSize: Int = 1): DatabaseConfig {
-        return DatabaseConfig(
-            jdbcUrl = postgres.getJdbcUrl("postgres", "postgres"),
-            username = "postgres",
-            password = "",
-            migrationLocations = listOf("classpath:db/migration"),
-            maximumPoolSize = maximumPoolSize,
-            connectionTimeoutMillis = 1_000
-        )
-    }
+    private fun config(
+        postgres: EmbeddedPostgres,
+        maximumPoolSize: Int = 1,
+        detectLegacyMigrations: Boolean = false,
+    ): DatabaseConfig = DatabaseConfig(
+        jdbcUrl = postgres.getJdbcUrl("postgres", "postgres"),
+        username = "postgres",
+        password = "",
+        migrationLocations = listOf("classpath:db/migration"),
+        maximumPoolSize = maximumPoolSize,
+        detectLegacyMigrations = detectLegacyMigrations,
+        connectionTimeoutMillis = 1_000,
+    )
 
     private data class Fixture(
         val author: UUID = UUID.randomUUID(),
@@ -423,6 +471,6 @@ class SchemaMigrationTest {
         val debtor: UUID = UUID.randomUUID(),
         val user: UUID = UUID.randomUUID(),
         val event: UUID = UUID.randomUUID(),
-        val expense: UUID = UUID.randomUUID()
+        val expense: UUID = UUID.randomUUID(),
     )
 }

@@ -9,10 +9,17 @@ import kotlin.test.assertNull
 class AdminConfigurationTest {
     @Test
     fun `reads initial admin parameters preserving password whitespace`() {
-        val account = assertNotNull(AdminConfiguration.fromEnvironment(mapOf(
-            "ADMIN_LOGIN" to "admin", "ADMIN_EMAIL" to "admin@example.test", "ADMIN_PASSWORD" to "  admin password here  ",
-            "ADMIN_FIRST_NAME" to "First", "ADMIN_LAST_NAME" to "Last"
-        )))
+        val account = assertNotNull(
+            AdminConfiguration.fromEnvironment(
+                mapOf(
+                    "ADMIN_LOGIN" to "admin",
+                    "ADMIN_EMAIL" to "admin@example.test",
+                    "ADMIN_PASSWORD" to "  admin password here  ",
+                    "ADMIN_FIRST_NAME" to "First",
+                    "ADMIN_LAST_NAME" to "Last",
+                ),
+            ),
+        )
         assertEquals("admin", account.login)
         assertEquals("admin@example.test", account.email)
         assertEquals("First", account.firstName)
@@ -24,9 +31,16 @@ class AdminConfigurationTest {
     fun `allows absent configuration and rejects incomplete or blank values`() {
         assertNull(AdminConfiguration.fromEnvironment(emptyMap()))
         assertFailsWith<IllegalArgumentException> { AdminConfiguration.fromEnvironment(mapOf("ADMIN_LOGIN" to "admin")) }
-        assertFailsWith<IllegalArgumentException> { AdminConfiguration.fromEnvironment(mapOf(
-            "ADMIN_LOGIN" to "admin", "ADMIN_EMAIL" to "admin@example.test", "ADMIN_PASSWORD" to "",
-            "ADMIN_FIRST_NAME" to "First", "ADMIN_LAST_NAME" to "Last"
-        )) }
+        assertFailsWith<IllegalArgumentException> {
+            AdminConfiguration.fromEnvironment(
+                mapOf(
+                    "ADMIN_LOGIN" to "admin",
+                    "ADMIN_EMAIL" to "admin@example.test",
+                    "ADMIN_PASSWORD" to "",
+                    "ADMIN_FIRST_NAME" to "First",
+                    "ADMIN_LAST_NAME" to "Last",
+                ),
+            )
+        }
     }
 }

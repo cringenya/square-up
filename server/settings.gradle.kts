@@ -1,3 +1,5 @@
+@file:Suppress("UnstableApiUsage")
+
 pluginManagement {
     repositories {
         gradlePluginPortal()
@@ -14,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "square-up-server"
 
-include("domain", "application", "api", "persistence")
+include("domain", "application", "api", "persistence", "settlement-contract", "settlement-service")
