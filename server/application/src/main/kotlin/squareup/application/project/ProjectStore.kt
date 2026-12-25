@@ -6,6 +6,8 @@ import kotlin.uuid.Uuid
 interface ProjectStore {
     fun lockEvent(eventId: Uuid): Mono<Int>
 
+    fun formerParticipantNames(eventId: Uuid): Mono<Map<Uuid, String>>
+
     fun get(eventId: Uuid, kind: String, id: Uuid): Mono<String>
 
     fun list(eventId: Uuid, kind: String): Mono<List<String>>

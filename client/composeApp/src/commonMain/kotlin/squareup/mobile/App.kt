@@ -118,11 +118,7 @@ private fun Header(state: AppState, user: User?) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (root) {
-            val title = when (state.page) {
-                Page.PROFILE -> "Профиль"
-                else -> "сочтёмся."
-            }
-            Text(title, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.headlineMedium, color = foreground)
+            Text("сочтёмся.", Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.headlineMedium, color = foreground)
         } else {
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(Corner)
@@ -321,7 +317,7 @@ private fun BalanceCard(state: AppState, user: User) {
     val p = LocalPalette.current
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Block(color = p.secondary, shadow = true) {
+            Block(color = p.secondary) {
                 ValueRow("Ваш баланс", balance?.let { money(it.net, true) } ?: "…", MaterialTheme.typography.titleMedium, MaterialTheme.typography.displaySmall)
                 ValueRow("Вам должны", balance?.let { money(it.receivable) } ?: "…")
                 ValueRow("Вы должны", balance?.let { money(it.payable) } ?: "…")

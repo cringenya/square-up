@@ -13,7 +13,13 @@ data class CreateEventRequest(val name: String, val participantIds: Set<String> 
 data class UpdateEventRequest(val name: String)
 
 @Serializable
-data class EventResponse(val id: String, val name: String, val participantIds: Set<String>, val expenseIds: List<String>)
+data class EventResponse(
+    val id: String,
+    val name: String,
+    val participantIds: Set<String>,
+    val expenseIds: List<String>,
+    val historicalParticipantNames: Map<String, String> = emptyMap(),
+)
 
 @Serializable
 data class BalanceResponse(val participantId: String, val paidKopecks: Long, val shareKopecks: Long, val debtKopecks: Long)
@@ -36,6 +42,7 @@ fun EventProfile.toResponse(): EventResponse = EventResponse(
     name,
     participantIds.mapTo(mutableSetOf()) { it.toString() },
     expenseIds.map { it.toString() },
+    historicalParticipantNames.mapKeys { it.key.toString() },
 )
 
 fun Settlement.toResponse(): CalculationResponse = CalculationResponse(

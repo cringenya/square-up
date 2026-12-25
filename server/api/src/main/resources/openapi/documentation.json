@@ -3701,6 +3701,11 @@
               "format": "uuid",
               "example": "00000000-0000-0000-0000-000000000001"
             }
+          },
+          "historicalParticipantNames": {
+            "type": "object",
+            "description": "Имена участников из истории события, индексированные по ID",
+            "additionalProperties": { "type": "string" }
           }
         },
         "required": [

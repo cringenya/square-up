@@ -1,6 +1,7 @@
 package squareup.application.event
 
 import kotlinx.coroutines.reactor.awaitSingle
+import kotlinx.coroutines.reactor.awaitSingleOrNull
 import kotlinx.coroutines.reactor.mono
 import reactor.core.publisher.Mono
 import squareup.application.exception.ConflictFailure
@@ -43,7 +44,15 @@ class EventService(
             val actor = access.requireUserAsync(repositories, sessionId).awaitSingle()
             val event = requireEvent(repositories, eventId).awaitSingle()
             access.requireEventReaderAsync(repositories, actor, event).awaitSingle()
-            EventProfile.from(event)
+            val store = repositories.project
+            val historicalNames = store?.formerParticipantNames(eventId)?.awaitSingle().orEmpty().toMutableMap()
+            val organizer = store?.read<String>(eventId, ORGANIZER, eventId)?.let(Uuid::parse)
+            if (organizer != null && !event.hasParticipant(organizer) && organizer !in historicalNames) {
+                repositories.participants.findById(organizer).awaitSingleOrNull()?.let {
+                    historicalNames[organizer] = "${it.getFirstName()} ${it.getLastName()}"
+                }
+            }
+            EventProfile.from(event).copy(historicalParticipantNames = historicalNames)
         }
     }
 

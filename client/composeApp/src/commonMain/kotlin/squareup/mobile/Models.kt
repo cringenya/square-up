@@ -8,7 +8,13 @@ data class User(val id: String, val participantId: String, val firstName: String
 }
 
 @Serializable
-data class Event(val id: String, val name: String, val participantIds: Set<String>, val expenseIds: List<String>)
+data class Event(
+    val id: String,
+    val name: String,
+    val participantIds: Set<String>,
+    val expenseIds: List<String>,
+    val historicalParticipantNames: Map<String, String> = emptyMap(),
+)
 
 @Serializable
 data class Person(val id: String, val firstName: String, val lastName: String, val registered: Boolean = false, val userId: String? = null, val organizer: Boolean = false) {
@@ -86,7 +92,9 @@ data class EventData(
     val chat: List<FeedEntry>,
     val documents: List<Document>
 ) {
-    fun person(id: String) = people.firstOrNull { it.id == id }?.name ?: "Бывший участник (${id.take(8)})"
+    fun person(id: String) = people.firstOrNull { it.id == id }?.name
+        ?: event.historicalParticipantNames[id]?.let { "Бывший участник ($it)" }
+        ?: "Бывший участник"
 }
 
 const val MAX_MONEY = 4294967295L

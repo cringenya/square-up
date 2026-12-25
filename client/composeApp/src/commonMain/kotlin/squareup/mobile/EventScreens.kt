@@ -142,8 +142,6 @@ private fun Expenses(state: AppState, data: EventData) {
 @Composable
 private fun Participants(state: AppState, data: EventData, user: User) {
     val clipboard = LocalClipboardManager.current
-    val canCopyIds = user.role == "ADMIN" || data.people.any { it.id == user.participantId && it.organizer } ||
-        data.people.singleOrNull { it.registered }?.id == user.participantId
     if (data.people.isEmpty()) Empty("В событии пока нет участников.")
     for (person in data.people) {
         var menu by remember(person.id) { mutableStateOf(false) }
@@ -161,7 +159,7 @@ private fun Participants(state: AppState, data: EventData, user: User) {
                 Box {
                     IconButtonFor(Glyph.MORE, "Действия для ${person.name}", { menu = true }, enabled = !state.busy)
                     DropdownMenu(menu, { menu = false }, shape = Corner, containerColor = LocalPalette.current.surface) {
-                        if (canCopyIds) MenuItem("Скопировать ID участника") {
+                        MenuItem("Скопировать ID участника") {
                             menu = false
                             clipboard.setText(AnnotatedString(person.id))
                             state.notice = "ID скопирован"
@@ -408,5 +406,5 @@ private fun parseTimestamp(timestamp: String): Instant? = runCatching { Instant.
 internal fun String.displayTime(zone: TimeZone = TimeZone.currentSystemDefault()): String? {
     val date = parseTimestamp(this)?.toLocalDateTime(zone) ?: return null
     fun twoDigits(value: Int) = value.toString().padStart(2, '0')
-    return "${twoDigits(date.day)}.${twoDigits(date.month.ordinal + 1)}.${date.year.toString().padStart(4, '0')} ${twoDigits(date.minute)}:${twoDigits(date.hour)}"
+    return "${twoDigits(date.day)}.${twoDigits(date.month.ordinal + 1)}.${date.year.toString().padStart(4, '0')} ${twoDigits(date.hour)}:${twoDigits(date.minute)}"
 }

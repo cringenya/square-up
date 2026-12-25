@@ -109,6 +109,10 @@ class CollaborationIntegrationTest {
                     assertEquals("[]", request(HttpMethod.Get, "$path/documents", "", HttpStatusCode.OK))
                     val remainingChat = request(HttpMethod.Get, "$path/chat", "", HttpStatusCode.OK)
                     assertEquals("MESSAGE", Json.parseToJsonElement(remainingChat).jsonArray.single().jsonObject.getValue("type").jsonPrimitive.content)
+                    request(HttpMethod.Delete, "$path/participants/$guest", "", HttpStatusCode.NoContent)
+                    val afterRemoval = Json.parseToJsonElement(request(HttpMethod.Get, path, "", HttpStatusCode.OK, false)).jsonObject
+                    assertEquals("Trip Guest", afterRemoval.getValue("historicalParticipantNames").jsonObject.getValue(guest).jsonPrimitive.content)
+                    assertEquals(listOf(reader), afterRemoval.getValue("participantIds").jsonArray.map { it.jsonPrimitive.content })
                 }
             }
             postgres.postgresDatabase.connection.use { connection ->
