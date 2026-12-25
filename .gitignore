@@ -28,3 +28,7 @@ heapdumps/
 .DS_Store
 .AppleDouble/
 .LSOverride
+
+# Xcode
+xcuserdata/
+DerivedData/
