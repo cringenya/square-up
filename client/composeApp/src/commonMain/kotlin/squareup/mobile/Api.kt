@@ -5,6 +5,7 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
+import io.ktor.client.plugins.cookies.cookies
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
@@ -27,12 +28,14 @@ fun normalizeAddress(raw: String): String? {
 
 class Api(address: String) {
     val base = address.trimEnd('/') + "/square-up"
+    private val sessionCookieName = "squareup_session"
+    private val sessionCookies = AcceptAllCookiesStorage()
     private val format = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val client = HttpClient {
         expectSuccess = false
         followRedirects = false
         install(ContentNegotiation) { json(format) }
-        install(HttpCookies) { storage = AcceptAllCookiesStorage() }
+        install(HttpCookies) { storage = sessionCookies }
         install(HttpTimeout) {
             requestTimeoutMillis = 12000
             connectTimeoutMillis = 8000
@@ -41,6 +44,17 @@ class Api(address: String) {
     }
 
     fun close() = client.close()
+
+    suspend fun savedSession(): String? = client.cookies(base)
+        .firstOrNull { it.name == sessionCookieName }
+        ?.let { renderSetCookieHeader(it) }
+
+    suspend fun restoreSession(savedCookie: String): User {
+        val cookie = parseServerSetCookieHeader(savedCookie)
+        check(cookie.name == sessionCookieName)
+        sessionCookies.addCookie(Url(base), cookie)
+        return me()
+    }
 
     private suspend fun call(method: HttpMethod, path: String, payload: String? = null): HttpResponse {
         val response = client.request(base + path) {
@@ -152,5 +166,9 @@ class Api(address: String) {
 
     suspend fun document(event: String, document: String): ByteArray =
         call(HttpMethod.Get, "/events/$event/documents/$document/content").body()
+
+    suspend fun deleteDocument(event: String, document: String) {
+        call(HttpMethod.Delete, "/events/$event/documents/$document")
+    }
 
 }

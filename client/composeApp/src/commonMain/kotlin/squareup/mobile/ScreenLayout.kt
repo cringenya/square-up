@@ -67,7 +67,7 @@ internal fun Screen(
                     Modifier.fillMaxWidth().background(LocalPalette.current.bar).then(bottomInset),
                     contentAlignment = Alignment.Center
                 ) {
-                    CompositionLocalProvider(LocalContentColor provides BarText) {
+                    CompositionLocalProvider(LocalContentColor provides BarText, LocalFooterActions provides true) {
                         Column(
                             Modifier.widthIn(max = 680.dp).fillMaxWidth().heightIn(max = actionLimit)
                                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),

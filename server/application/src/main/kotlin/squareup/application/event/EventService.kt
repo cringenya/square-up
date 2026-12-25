@@ -7,6 +7,7 @@ import squareup.application.exception.ConflictFailure
 import squareup.application.exception.NotFoundFailure
 import squareup.application.participant.ParticipantProfile
 import squareup.application.project.ORGANIZER
+import squareup.application.project.read
 import squareup.application.project.write
 import squareup.application.repository.ReactiveRepositories
 import squareup.application.security.AccessPolicy
@@ -135,9 +136,10 @@ class EventService(
             val actor = access.requireUserAsync(repositories, sessionId).awaitSingle()
             val event = requireEvent(repositories, eventId).awaitSingle()
             access.requireEventReaderAsync(repositories, actor, event).awaitSingle()
+            val organizer = repositories.project?.read<String>(eventId, ORGANIZER, eventId)
             event.getParticipantIds().sortedBy { it.toString() }.map { id ->
                 val participant = requireParticipant(repositories, id).awaitSingle()
-                EventParticipant(id, participant.getFirstName(), participant.getLastName(), participant.hasUserId())
+                EventParticipant(id, participant.getFirstName(), participant.getLastName(), participant.hasUserId(), organizer == id.toString())
             }
         }
     }

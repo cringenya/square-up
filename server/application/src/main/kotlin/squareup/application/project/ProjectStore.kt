@@ -20,6 +20,8 @@ interface ProjectStore {
 
     fun putChunk(eventId: Uuid, documentId: Uuid, part: Int, bytes: ByteArray): Mono<Unit>
 
+    fun removeChunks(eventId: Uuid, documentId: Uuid): Mono<Unit>
+
     fun enqueue(eventId: Uuid, id: Uuid, body: String): Mono<Unit>
 
     fun pending(): Mono<List<OutboxEntry>>

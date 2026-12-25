@@ -11,7 +11,7 @@ data class User(val id: String, val participantId: String, val firstName: String
 data class Event(val id: String, val name: String, val participantIds: Set<String>, val expenseIds: List<String>)
 
 @Serializable
-data class Person(val id: String, val firstName: String, val lastName: String, val registered: Boolean = false, val userId: String? = null) {
+data class Person(val id: String, val firstName: String, val lastName: String, val registered: Boolean = false, val userId: String? = null, val organizer: Boolean = false) {
     val name get() = "$firstName $lastName"
 }
 
@@ -125,7 +125,22 @@ internal data class EventBalance(val label: String, val amount: Long? = null, va
     val amountText get() = amount?.let { money(it, signed) }
 }
 
-fun Calculation.net(participant: String) = remainingBalances.firstOrNull { it.participantId == participant }?.debtKopecks ?: 0L
+fun Calculation.net(participant: String) = remainingBalances.ifEmpty { balances }
+    .firstOrNull { it.participantId == participant }?.debtKopecks ?: 0L
+
+internal data class OverviewBalance(val receivable: Long, val payable: Long) {
+    val net get() = receivable - payable
+}
+
+internal fun overviewBalance(events: List<Event>, calculations: Map<String, Calculation>, participant: String): OverviewBalance? {
+    var receivable = 0L
+    var payable = 0L
+    for (event in events) {
+        val amount = (calculations[event.id] ?: return null).net(participant)
+        if (amount > 0) receivable += amount else payable -= amount
+    }
+    return OverviewBalance(receivable, payable)
+}
 
 internal fun Calculation.eventBalance(event: Event, participant: String): EventBalance {
     val involved = participant in event.participantIds || balances.any { it.participantId == participant } ||

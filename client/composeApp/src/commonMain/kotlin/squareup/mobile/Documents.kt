@@ -3,6 +3,8 @@ package squareup.mobile
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -33,6 +35,7 @@ internal fun DocumentsScreen(state: AppState, data: EventData) {
     }) {
         if (data.documents.isEmpty()) Empty("Документов пока нет")
         for (document in data.documents) {
+            var menu by remember(document.id) { mutableStateOf(false) }
             val expense = data.expenses.firstOrNull { it.id == document.expenseId }
             val activity = data.activities.firstOrNull { it.id == document.activityId }
             Block {
@@ -45,6 +48,19 @@ internal fun DocumentsScreen(state: AppState, data: EventData) {
                     IconButtonFor(Glyph.DOWNLOAD, "Сохранить на устройство", {
                         state.download(document) { save(LocalDocument(document.name, document.contentType, it)) }
                     }, enabled = !state.busy)
+                    if (document.authorId == state.user?.participantId) {
+                        Box {
+                            IconButtonFor(Glyph.MORE, "Действия для ${document.name}", { menu = true }, enabled = state.canWrite)
+                            DropdownMenu(menu, { menu = false }, shape = Corner, containerColor = LocalPalette.current.surface) {
+                                MenuItem("Удалить документ", state.canWrite) {
+                                    menu = false
+                                    state.confirm = AppState.Confirmation("Удалить документ?", "Файл «${document.name}» будет удалён из события.") {
+                                        state.change("Документ удалён", Page.DOCUMENTS) { deleteDocument(data.event.id, document.id) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

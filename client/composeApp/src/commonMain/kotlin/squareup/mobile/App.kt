@@ -16,9 +16,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlin.uuid.Uuid
 
 @Composable
@@ -27,49 +30,75 @@ fun SquareUpApp(
     initialTheme: String,
     saveTheme: (String) -> Unit,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
-    authorizeConnection: (String, (Boolean) -> Unit) -> Unit = { _, complete -> complete(true) }
+    authorizeConnection: (String, (Boolean) -> Unit) -> Unit = { _, complete -> complete(true) },
+    readSavedSession: (String) -> String? = { null },
+    writeSavedSession: (String, String?) -> Unit = { _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
-    val state = remember { AppState(scope, serverAddress, initialTheme, saveTheme) }
+    val state = remember { AppState(scope, serverAddress, initialTheme, saveTheme, readSavedSession, writeSavedSession) }
+    LaunchedEffect(state) { state.restoreSession() }
     DisposableEffect(state) { onDispose { state.close() } }
+    val notice = state.pendingNotice
+    LaunchedEffect(notice, state.busy, state.reauthenticate) {
+        if (notice != null && !state.busy && !state.reauthenticate) {
+            delay(2400)
+            state.notice = null
+        }
+    }
     backHandler(state.user != null && state.page != Page.HOME, state::back)
 
     SquareTheme(state.theme) {
         val p = LocalPalette.current
-        Column(
-            Modifier.fillMaxSize().background(p.background)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .imePadding()
-        ) {
-            val user = state.user
-            Header(state, user)
-            Feedback(state)
-            val navigationVisible = user != null &&
-                state.page in setOf(Page.HOME, Page.EVENT, Page.CALCULATIONS, Page.PROFILE) &&
-                WindowInsets.ime.getBottom(LocalDensity.current) == 0
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                val section = if (state.page == Page.EVENT) state.tab else null
-                CompositionLocalProvider(LocalNavigationVisible provides navigationVisible) {
-                    key(user?.id, state.page, section) {
-                        if (user == null) AccountScreen(state, authorizeConnection)
-                        else when (state.page) {
-                            Page.HOME, Page.CALCULATIONS -> Overview(state, user)
-                            Page.PROFILE -> Profile(state, user)
-                            Page.EVENT_FORM -> EventForm(state)
-                            else -> state.current?.let { EventPages(state, it, user) }
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().background(p.background)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .imePadding()
+            ) {
+                val user = state.user
+                Header(state, user)
+                if (user != null && (state.page == Page.HOME || state.page == Page.CALCULATIONS)) {
+                    BalanceCard(state, user)
+                }
+                Feedback(state)
+                val navigationVisible = user != null &&
+                    state.page in setOf(Page.HOME, Page.EVENT, Page.CALCULATIONS, Page.PROFILE) &&
+                    WindowInsets.ime.getBottom(LocalDensity.current) == 0
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    val section = if (state.page == Page.EVENT) state.tab else null
+                    CompositionLocalProvider(LocalNavigationVisible provides navigationVisible) {
+                        key(user?.id, state.page, section) {
+                            if (user == null) AccountScreen(state, authorizeConnection)
+                            else when (state.page) {
+                                Page.HOME, Page.CALCULATIONS -> Overview(state, user)
+                                Page.PROFILE -> Profile(state, user)
+                                Page.EVENT_FORM -> EventForm(state)
+                                else -> state.current?.let { EventPages(state, it, user) }
+                            }
                         }
                     }
                 }
+                if (navigationVisible) Navigation(state)
             }
-            if (navigationVisible) Navigation(state)
+            if (state.busy && !state.reauthenticate) {
+                LoadingStatus(state.progress, Modifier.align(Alignment.Center))
+            } else if (notice != null && !state.reauthenticate && state.confirm == null) {
+                Surface(
+                    Modifier.align(Alignment.Center).padding(horizontal = 24.dp).widthIn(max = 360.dp),
+                    shape = Corner, color = p.bar, contentColor = BarText, shadowElevation = 6.dp
+                ) {
+                    Text(notice.text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
         state.confirm?.let { confirm ->
             Modal(confirm.title, { Text(confirm.description) }, {
-                Action("Подтвердить", {
+                Action(confirm.confirmLabel, {
                     state.confirm = null
                     confirm.action()
-                }, enabled = state.canWrite, accent = true)
-                Action("Отмена", { state.confirm = null }, primary = false)
+                }, enabled = if (state.page == Page.PROFILE) !state.busy else state.canWrite, accent = true)
+                Action(confirm.cancelLabel, { state.confirm = null }, primary = false)
             }, { state.confirm = null })
         }
         if (state.reauthenticate) ResumeSession(state)
@@ -91,7 +120,6 @@ private fun Header(state: AppState, user: User?) {
         if (root) {
             val title = when (state.page) {
                 Page.PROFILE -> "Профиль"
-                Page.CALCULATIONS -> "Расчёты"
                 else -> "сочтёмся."
             }
             Text(title, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.headlineMedium, color = foreground)
@@ -116,15 +144,6 @@ private fun Header(state: AppState, user: User?) {
         if (user != null) {
             IconButtonFor(Glyph.REFRESH, "Обновить", state::refresh, foreground, !state.busy && !state.reauthenticate)
             if (state.page == Page.EVENT) EventMenu(state, foreground)
-            if (state.page == Page.HOME) {
-                Box(
-                    Modifier.size(44.dp).clip(Corner).background(p.accent).clickable(enabled = !state.busy) { state.navigate(Page.PROFILE) }
-                        .semantics { contentDescription = "Профиль" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text((user.firstName.take(1) + user.lastName.take(1)).uppercase(), color = LightPalette.text, style = MaterialTheme.typography.titleMedium)
-                }
-            }
         }
     }
 }
@@ -168,23 +187,32 @@ private fun Navigation(state: AppState) {
 }
 
 @Composable
-private fun Feedback(state: AppState) {
-    if (state.busy) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text(state.progress ?: "Выполняется запрос…", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.titleMedium)
+private fun LoadingStatus(progress: String?, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = Corner, color = LocalPalette.current.bar, shadowElevation = 6.dp) {
+        Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(36.dp).semantics {
+                    contentDescription = progress ?: "Загрузка"
+                    liveRegion = LiveRegionMode.Polite
+                },
+                color = BarText
+            )
+        }
     }
+}
+
+@Composable
+private fun Feedback(state: AppState) {
     val error = state.error
-    val message = error ?: state.notice
-    if (message != null && !state.reauthenticate) {
+    if (error != null && !state.reauthenticate) {
         val p = LocalPalette.current
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(Corner)
-                .background(if (error != null) p.accent else p.secondary).padding(start = 16.dp),
+                .background(p.accent).padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val color = if (error != null) LightPalette.text else p.text
-            Text(message, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = color)
-            IconButtonFor(Glyph.CLOSE, "Закрыть сообщение", { state.error = null; state.notice = null }, color)
+            Text(error, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = LightPalette.text)
+            IconButtonFor(Glyph.CLOSE, "Закрыть сообщение", { state.error = null }, LightPalette.text)
         }
     }
     if (state.uncertain && state.user != null) {
@@ -259,8 +287,10 @@ private fun ResumeSession(state: AppState) {
     Modal("Повторный вход", {
         Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
             Text("Сессия истекла. Войдите как ${state.user?.login}, чтобы продолжить.")
-            Field("Пароль", password, { password = it }, error = required(password, "Введите пароль").takeIf { attempted }, password = true, enabled = !state.busy)
-            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth()) {
+                Field("Пароль", password, { password = it }, error = required(password, "Введите пароль").takeIf { attempted }, password = true, enabled = !state.busy)
+                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+            }
             state.error?.let { FormError(it) }
         }
     }, {
@@ -286,10 +316,23 @@ internal fun Modal(title: String, body: @Composable () -> Unit, actions: @Compos
 }
 
 @Composable
+private fun BalanceCard(state: AppState, user: User) {
+    val balance = if (state.eventsLoaded) overviewBalance(state.events, state.balances, user.participantId) else null
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Block(color = p.secondary, shadow = true) {
+                ValueRow("Ваш баланс", balance?.let { money(it.net, true) } ?: "…", MaterialTheme.typography.titleMedium, MaterialTheme.typography.displaySmall)
+                ValueRow("Вам должны", balance?.let { money(it.receivable) } ?: "…")
+                ValueRow("Вы должны", balance?.let { money(it.payable) } ?: "…")
+            }
+        }
+    }
+}
+
+@Composable
 private fun Overview(state: AppState, user: User) {
     val items = state.events
-    val amounts = items.mapNotNull { state.balances[it.id]?.net(user.participantId) }
-    val p = LocalPalette.current
     val home = state.page == Page.HOME
     Screen(
         title = if (home) "Мои события" else "Расчёты по событиям",
@@ -300,14 +343,7 @@ private fun Overview(state: AppState, user: User) {
             }, enabled = state.canWrite, icon = Glyph.PLUS, accent = true)
         }} else null
     ) {
-        Block(color = p.secondary, shadow = true) {
-            if (amounts.size == items.size && (!state.busy || items.isNotEmpty()) && (items.isNotEmpty() || state.error == null)) {
-                ValueRow("Ваш баланс", money(amounts.sum(), true), MaterialTheme.typography.titleMedium, MaterialTheme.typography.displaySmall)
-                ValueRow("Вам должны", money(amounts.filter { it > 0 }.sum()))
-                ValueRow("Вы должны", money(-amounts.filter { it < 0 }.sum()))
-            } else Text("Баланс пока недоступен", style = MaterialTheme.typography.titleMedium)
-        }
-        if (items.isEmpty() && !state.busy && state.error == null) Empty("Событий пока нет")
+        if (items.isEmpty() && state.eventsLoaded) Empty("Событий пока нет")
         for (event in items) {
             val balance = state.balances[event.id]?.eventBalance(event, user.participantId)
             SummaryRow(
@@ -322,13 +358,11 @@ private fun Overview(state: AppState, user: User) {
 
 @Composable
 private fun Profile(state: AppState, user: User) {
-    var first by remember(user.firstName) { mutableStateOf(user.firstName) }
-    var last by remember(user.lastName) { mutableStateOf(user.lastName) }
-    var login by remember(user.login) { mutableStateOf(user.login) }
+    val draft = state.profileDraft ?: ProfileDraft(user)
     var attempted by remember { mutableStateOf(false) }
-    val firstError = required(first, "Введите имя")
-    val lastError = required(last, "Введите фамилию")
-    val loginError = required(login, "Введите логин")
+    val firstError = required(draft.first, "Введите имя")
+    val lastError = required(draft.last, "Введите фамилию")
+    val loginError = required(draft.login, "Введите логин")
     val themes = mapOf("SYSTEM" to "Системная", "LIGHT" to "Светлая", "DARK" to "Тёмная")
     val clipboard = LocalClipboardManager.current
     val focus = LocalFocusManager.current
@@ -338,15 +372,16 @@ private fun Profile(state: AppState, user: User) {
                 attempted = true
                 if (firstError == null && lastError == null && loginError == null) {
                     focus.clearFocus()
-                    state.saveProfile(first.trim(), last.trim(), login.trim())
+                    val saved = draft.trimmed()
+                    state.saveProfile(saved.first, saved.last, saved.login)
                 }
-            }, enabled = state.canWrite, accent = true)
+            }, enabled = state.canWrite && state.profileChanged, accent = true)
             Action("Выйти", state::logout, enabled = !state.busy, primary = false)
         }
     ) {
-        Field("Имя", first, { first = it }, error = firstError.takeIf { attempted }, enabled = !state.busy)
-        Field("Фамилия", last, { last = it }, error = lastError.takeIf { attempted }, enabled = !state.busy)
-        Field("Логин", login, { login = it }, error = loginError.takeIf { attempted }, enabled = !state.busy)
+        Field("Имя", draft.first, { state.profileDraft = draft.copy(first = it) }, error = firstError.takeIf { attempted }, enabled = !state.busy)
+        Field("Фамилия", draft.last, { state.profileDraft = draft.copy(last = it) }, error = lastError.takeIf { attempted }, enabled = !state.busy)
+        Field("Логин", draft.login, { state.profileDraft = draft.copy(login = it) }, error = loginError.takeIf { attempted }, enabled = !state.busy)
         Block {
             Text("Почта", style = MaterialTheme.typography.titleSmall)
             Text(user.email, style = MaterialTheme.typography.bodyLarge)

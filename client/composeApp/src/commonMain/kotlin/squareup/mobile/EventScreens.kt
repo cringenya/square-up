@@ -11,8 +11,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -44,7 +46,7 @@ internal fun EventMenu(state: AppState, foreground: Color) {
 }
 
 @Composable
-private fun MenuItem(label: String, enabled: Boolean = true, click: () -> Unit) =
+internal fun MenuItem(label: String, enabled: Boolean = true, click: () -> Unit) =
     DropdownMenuItem(text = { Text(label, style = MaterialTheme.typography.bodyLarge) }, onClick = click, enabled = enabled)
 
 @Composable
@@ -139,6 +141,9 @@ private fun Expenses(state: AppState, data: EventData) {
 
 @Composable
 private fun Participants(state: AppState, data: EventData, user: User) {
+    val clipboard = LocalClipboardManager.current
+    val canCopyIds = user.role == "ADMIN" || data.people.any { it.id == user.participantId && it.organizer } ||
+        data.people.singleOrNull { it.registered }?.id == user.participantId
     if (data.people.isEmpty()) Empty("В событии пока нет участников.")
     for (person in data.people) {
         var menu by remember(person.id) { mutableStateOf(false) }
@@ -146,18 +151,21 @@ private fun Participants(state: AppState, data: EventData, user: User) {
         Block {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    if (sponsorship != null) {
-                        Text(data.person(sponsorship.sponsorId), style = MaterialTheme.typography.titleMedium)
-                        Muted("Платит за: ${person.name}")
-                    } else {
-                        Text(person.name, style = MaterialTheme.typography.titleMedium)
-                        if (person.id == user.participantId) Muted("Вы")
-                        else if (!person.registered) Muted("Гость")
+                    Text(person.name, style = MaterialTheme.typography.titleMedium)
+                    when {
+                        sponsorship != null -> Muted("Доли оплачивает ${data.person(sponsorship.sponsorId)}")
+                        person.id == user.participantId -> Muted("Вы")
+                        !person.registered -> Muted("Гость")
                     }
                 }
                 Box {
                     IconButtonFor(Glyph.MORE, "Действия для ${person.name}", { menu = true }, enabled = !state.busy)
                     DropdownMenu(menu, { menu = false }, shape = Corner, containerColor = LocalPalette.current.surface) {
+                        if (canCopyIds) MenuItem("Скопировать ID участника") {
+                            menu = false
+                            clipboard.setText(AnnotatedString(person.id))
+                            state.notice = "ID скопирован"
+                        }
                         if (user.role == "ADMIN") MenuItem("Изменить имя", state.canWrite) {
                             menu = false
                             state.editPerson = person
@@ -278,10 +286,16 @@ private fun ExpenseDetail(state: AppState, data: EventData) {
         Section("Доли")
         val responsibleByParticipant = data.calculation.details.filter { it.expenseId == expense.id }
             .associate { it.participantId to it.responsibleParticipantId }
-        expense.shares.forEach { (id, value) ->
-            val responsible = responsibleByParticipant[id] ?: id
-            val beneficiary = if (responsible != id) "Платит за: ${data.person(id)}" else ""
-            SummaryRow(data.person(responsible), beneficiary, money(value))
+        val sharesByPayer = expense.shares.entries.groupBy { (id, _) -> responsibleByParticipant[id] ?: id }
+        for ((payer, shares) in sharesByPayer) {
+            Block {
+                ValueRow(data.person(payer), money(shares.sumOf { it.value }), MaterialTheme.typography.titleMedium)
+                if (shares.size > 1 || shares.first().key != payer) {
+                    for ((participant, share) in shares) {
+                        ValueRow(data.person(participant), money(share), MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
         }
     }
 }
@@ -327,11 +341,28 @@ private fun CalculationScreen(state: AppState, data: EventData, user: User) {
         if (calculation.transfers.isEmpty()) Empty(if (calculation.rounds.any { it.transfers.isNotEmpty() }) "Новых переводов к плану нет" else "Переводы не нужны")
         calculation.transfers.forEach { TransferRow(it, data) }
         Section("Балансы участников")
-        calculation.balances.forEach { balance ->
+        if (calculation.rounds.any { it.transfers.isNotEmpty() }) Muted("Баланс с учётом плана переводов")
+        val sponsoredIds = data.sponsors.map { it.participantId }.toSet()
+        val sponsorIds = data.sponsors.map { it.sponsorId }.toSet()
+        val sharesByParticipant = data.expenses.flatMap { it.shares.entries }
+            .groupingBy { it.key }.fold(0L) { total, share -> total + share.value }
+        calculation.balances.filterNot { it.participantId in sponsoredIds }.forEach { balance ->
             Block {
-                ValueRow(data.person(balance.participantId), money(balance.debtKopecks, true), MaterialTheme.typography.titleMedium)
+                ValueRow(data.person(balance.participantId), money(calculation.net(balance.participantId), true), MaterialTheme.typography.titleMedium)
                 ValueRow("Оплачено", money(balance.paidKopecks))
                 ValueRow("Доли", money(balance.shareKopecks))
+                if (balance.participantId in sponsorIds) {
+                    ValueRow("Из них свои", money(sharesByParticipant[balance.participantId] ?: 0L), MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        val sponsoredPeople = data.people.filter { it.id in sponsoredIds }
+        if (sponsoredPeople.isNotEmpty()) {
+            Section("Не платят расходы")
+            Block {
+                for (person in sponsoredPeople) {
+                    ValueRow(person.name, money(sharesByParticipant[person.id] ?: 0L), MaterialTheme.typography.titleMedium)
+                }
             }
         }
         val myDetails = calculation.details.filter { it.responsibleParticipantId == user.participantId }

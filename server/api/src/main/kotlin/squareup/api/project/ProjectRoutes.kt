@@ -164,6 +164,10 @@ private fun Route.documentRoutes(documents: DocumentService) {
         post("/{documentId}/complete") {
             call.respond(documents.complete(call.requireAccountSession(), call.pathId("eventId"), call.pathId("documentId")).awaitSingle())
         }
+        delete("/{documentId}") {
+            documents.delete(call.requireAccountSession(), call.pathId("eventId"), call.pathId("documentId")).awaitSingle()
+            call.respond(HttpStatusCode.NoContent)
+        }
         get("/{documentId}/content") {
             val content = documents.download(call.requireAccountSession(), call.pathId("eventId"), call.pathId("documentId")).awaitSingle()
             val disposition = ContentDisposition.Attachment.withParameter("filename*", content.document.name)

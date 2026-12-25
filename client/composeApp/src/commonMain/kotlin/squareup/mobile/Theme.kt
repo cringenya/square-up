@@ -69,6 +69,7 @@ val DarkPalette = Palette(
     input = Color(0xFF344A35)
 )
 val LocalPalette = staticCompositionLocalOf { LightPalette }
+internal val LocalFooterActions = staticCompositionLocalOf { false }
 internal val BarText = LightPalette.background
 internal val SelectedNavigationBackground = Color(0xFFB7CBB0)
 val Corner = RoundedCornerShape(6.dp)
@@ -118,7 +119,8 @@ fun Block(
 private fun Raised(modifier: Modifier = Modifier, enabled: Boolean, content: @Composable BoxScope.() -> Unit) {
     val p = LocalPalette.current
     Box(modifier.padding(end = 2.dp, bottom = 3.dp), propagateMinConstraints = true) {
-        if (enabled) Box(Modifier.matchParentSize().offset(2.dp, 3.dp).background(p.shadow, Corner))
+        val shadow = if (LocalFooterActions.current && !p.dark) p.text else p.shadow
+        if (enabled) Box(Modifier.matchParentSize().offset(2.dp, 3.dp).background(shadow, Corner))
         content()
     }
 }
@@ -126,16 +128,28 @@ private fun Raised(modifier: Modifier = Modifier, enabled: Boolean, content: @Co
 @Composable
 fun Action(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, primary: Boolean = true, icon: Glyph? = null, accent: Boolean = false) {
     val p = LocalPalette.current
+    val background = when {
+        !enabled -> if (p.dark) p.surface else Color(0xFFDEDFD8)
+        accent -> p.accent
+        primary -> p.primary
+        LocalFooterActions.current && !p.dark -> p.secondary
+        else -> p.input
+    }
     Raised(modifier, enabled) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Corner)
-                .background(if (!enabled) p.surface else if (accent) p.accent else if (primary) p.primary else p.input)
+                .background(background)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 17.dp, vertical = 13.dp),
             horizontalArrangement = if (icon == null) Arrangement.Center else Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val foreground = if (enabled && accent) LightPalette.text else if (primary && enabled) p.onPrimary else p.text
+            val foreground = when {
+                !enabled && !p.dark -> Color(0xFF626761)
+                enabled && accent -> LightPalette.text
+                enabled && primary -> p.onPrimary
+                else -> p.text
+            }
             Text(label, modifier = if (icon == null) Modifier else Modifier.weight(1f), color = foreground,
                 style = MaterialTheme.typography.labelLarge, textAlign = if (icon == null) TextAlign.Center else TextAlign.Start)
             if (icon != null) {

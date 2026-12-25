@@ -28,13 +28,16 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         val preferences = getSharedPreferences("squareup", MODE_PRIVATE)
+        val sessions = SessionStorage(this)
         setContent {
             SquareUpApp(
                 serverAddress = BuildConfig.SQUARE_UP_API_URL,
                 initialTheme = preferences.getString("theme", "SYSTEM")!!,
                 saveTheme = { preferences.edit().putString("theme", it).apply() },
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
-                authorizeConnection = ::authorizeConnection
+                authorizeConnection = ::authorizeConnection,
+                readSavedSession = sessions::read,
+                writeSavedSession = sessions::write
             )
         }
     }

@@ -1,21 +1,33 @@
 package squareup.mobile
 
 import androidx.compose.runtime.*
+import io.ktor.client.call.NoTransformationFoundException
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.serialization.ContentConvertException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import io.ktor.client.plugins.HttpRequestTimeoutException
-import io.ktor.client.network.sockets.ConnectTimeoutException
-import io.ktor.client.network.sockets.SocketTimeoutException
+import kotlinx.io.IOException
+import kotlinx.serialization.SerializationException
 
 enum class Page { HOME, CALCULATIONS, PROFILE, EVENT, EXPENSE, EVENT_FORM, PARTICIPANT, ACTIVITY, SPONSOR, HISTORY, CORRECTION, EVENT_CALCULATION, EXPENSE_DETAIL, DOCUMENTS, UPLOAD }
 enum class EventTab(val title: String) { EXPENSES("Расходы"), PEOPLE("Участники"), CHAT("Чат") }
+
+data class ProfileDraft(val first: String, val last: String, val login: String) {
+    constructor(user: User) : this(user.firstName, user.lastName, user.login)
+
+    fun trimmed() = ProfileDraft(first.trim(), last.trim(), login.trim())
+}
 
 class AppState(
     private val scope: CoroutineScope,
     serverAddress: String,
     initialTheme: String,
-    private val persistTheme: (String) -> Unit
+    private val persistTheme: (String) -> Unit,
+    private val readSavedSession: (String) -> String?,
+    private val writeSavedSession: (String, String?) -> Unit
 ) {
     val address = normalizeAddress(serverAddress).orEmpty()
     var theme by mutableStateOf(initialTheme)
@@ -23,6 +35,8 @@ class AppState(
     var user by mutableStateOf<User?>(null)
         private set
     var events by mutableStateOf<List<Event>>(emptyList())
+        private set
+    var eventsLoaded by mutableStateOf(false)
         private set
     var balances by mutableStateOf<Map<String, Calculation>>(emptyMap())
         private set
@@ -33,7 +47,15 @@ class AppState(
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
-    var notice by mutableStateOf<String?>(null)
+    class Notice(val text: String)
+
+    var pendingNotice by mutableStateOf<Notice?>(null)
+        private set
+    var notice: String?
+        get() = pendingNotice?.text
+        set(value) { pendingNotice = value?.let(::Notice) }
+    var profileDraft by mutableStateOf<ProfileDraft?>(null)
+    val profileChanged get() = user?.let { actor -> profileDraft?.trimmed()?.let { it != ProfileDraft(actor) } } == true
     var uncertain by mutableStateOf(false)
         private set
     var editExpense by mutableStateOf<Expense?>(null)
@@ -53,7 +75,13 @@ class AppState(
     val canWrite get() = !busy && !uncertain && !reauthenticate
     private var api: Api? = null
 
-    data class Confirmation(val title: String, val description: String, val action: () -> Unit)
+    data class Confirmation(
+        val title: String,
+        val description: String,
+        val confirmLabel: String = "Подтвердить",
+        val cancelLabel: String = "Отмена",
+        val action: () -> Unit
+    )
 
     fun selectTheme(value: String) {
         theme = value
@@ -75,11 +103,14 @@ class AppState(
                 if (e.status == 401 && user != null && !reauthenticate) expireSession()
                 if (mutation && e.status >= 500) uncertain = true
             } catch (e: Exception) {
+                println("Square Up request failed: ${e::class.simpleName}")
                 error = when {
-                    user == null -> "Сервер не отвечает. Попробуйте позже."
                     e is HttpRequestTimeoutException || e is ConnectTimeoutException || e is SocketTimeoutException ->
-                        "Сервер не ответил вовремя. Проверьте подключение и повторите загрузку."
-                    else -> "Не удалось получить данные. Проверьте подключение."
+                        "Сервер не ответил вовремя. Проверьте подключение и попробуйте снова."
+                    e is ContentConvertException || e is NoTransformationFoundException || e is SerializationException ->
+                        "Не удалось прочитать ответ сервера. Попробуйте позже."
+                    e is IOException -> "Не удалось подключиться к серверу. Проверьте подключение."
+                    else -> "Не удалось выполнить запрос. Попробуйте позже."
                 }
                 if (mutation) uncertain = true
             } finally {
@@ -97,9 +128,31 @@ class AppState(
 
     fun login(login: String, password: String) {
         execute {
-            user = connect().login(login, password)
+            user = signIn(login, password)
             page = Page.HOME
             uncertain = false
+            loadHome()
+        }
+    }
+
+    private suspend fun signIn(login: String, password: String): User {
+        val connection = connect()
+        val profile = connection.login(login, password)
+        writeSavedSession(address, connection.savedSession())
+        return profile
+    }
+
+    fun restoreSession() {
+        if (address.isEmpty() || user != null) return
+        val savedCookie = readSavedSession(address) ?: return
+        execute {
+            user = try {
+                connect().restoreSession(savedCookie)
+            } catch (e: RequestFailure) {
+                if (e.status != 401) throw e
+                clearSession()
+                return@execute
+            }
             loadHome()
         }
     }
@@ -113,6 +166,7 @@ class AppState(
     }
 
     private fun expireSession() {
+        writeSavedSession(address, null)
         reauthenticate = true
         error = "Сессия истекла. Войдите снова, чтобы продолжить."
     }
@@ -120,13 +174,14 @@ class AppState(
     fun resumeSession(password: String) {
         val actor = user ?: return
         execute {
-            user = connect().login(actor.login, password)
+            user = signIn(actor.login, password)
             reauthenticate = false
             notice = "Сессия восстановлена"
         }
     }
 
     fun logout() {
+        if (busy || confirmProfileExit(::logout)) return
         execute {
             requireApi().logout()
             clearSession()
@@ -134,10 +189,13 @@ class AppState(
     }
 
     fun clearSession() {
+        writeSavedSession(address, null)
         api?.close()
         api = null
         user = null
+        profileDraft = null
         events = emptyList()
+        eventsLoaded = false
         balances = emptyMap()
         current = null
         selectedEventId = null
@@ -162,6 +220,7 @@ class AppState(
     private suspend fun loadHome() {
         val a = requireApi()
         events = a.events()
+        eventsLoaded = true
         balances = balances.filterKeys { id -> events.any { it.id == id } }
         val updated = mutableMapOf<String, Calculation>()
         for (event in events) {
@@ -177,7 +236,7 @@ class AppState(
     }
 
     fun navigate(target: Page) {
-        if (busy) return
+        if (busy || (target != page && confirmProfileExit { navigate(target) })) return
         page = target
         error = null
         notice = null
@@ -268,8 +327,10 @@ class AppState(
 
     fun saveProfile(first: String, last: String, loginName: String) {
         val actor = user ?: return
+        if (!profileChanged) return
         execute(true) {
             user = requireApi().updateProfile(actor.id, first, last, loginName)
+            profileDraft = null
             notice = "Профиль сохранён"
         }
     }
@@ -304,7 +365,8 @@ class AppState(
     }
 
     fun back() {
-        if (busy) return
+        if (busy || confirmProfileExit(::back)) return
+        val previous = page
         error = null
         notice = null
         page = when (page) {
@@ -317,5 +379,24 @@ class AppState(
             Page.PARTICIPANT, Page.ACTIVITY, Page.SPONSOR, Page.EVENT_CALCULATION, Page.EXPENSE_DETAIL, Page.DOCUMENTS -> Page.EVENT
             else -> Page.HOME
         }
+        if (page == Page.HOME && previous != Page.HOME) refresh()
+    }
+
+    private fun confirmProfileExit(action: () -> Unit): Boolean {
+        if (page != Page.PROFILE) return false
+        if (!profileChanged) {
+            profileDraft = null
+            return false
+        }
+        confirm = Confirmation(
+            "Уйти без сохранения?",
+            "Изменения пропадут. Нажмите «Остаться», чтобы сохранить профиль.",
+            confirmLabel = "Уйти без сохранения",
+            cancelLabel = "Остаться"
+        ) {
+            profileDraft = null
+            action()
+        }
+        return true
     }
 }

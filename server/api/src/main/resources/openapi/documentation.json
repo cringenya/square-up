@@ -2935,6 +2935,24 @@
         }
       }
     },
+    "/square-up/events/{eventId}/documents/{documentId}": {
+      "delete": {
+        "operationId": "deleteDocument",
+        "summary": "Удалить загруженный вами документ",
+        "tags": ["Event"],
+        "parameters": [
+          {"name": "eventId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+          {"name": "documentId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        ],
+        "responses": {
+          "204": {"description": "Документ удалён или уже отсутствует"},
+          "400": {"description": "Неверные данные"},
+          "401": {"description": "Нужна авторизация"},
+          "403": {"description": "Недостаточно прав"},
+          "404": {"description": "Событие не найдено"}
+        }
+      }
+    },
     "/square-up/events/{eventId}/documents/{documentId}/upload": {
       "get": {
         "operationId": "documentUploadStatus",
@@ -3604,6 +3622,10 @@
           },
           "registered": {
             "type": "boolean"
+          },
+          "organizer": {
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [

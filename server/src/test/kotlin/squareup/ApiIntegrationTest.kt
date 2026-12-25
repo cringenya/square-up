@@ -95,7 +95,7 @@ class ApiIntegrationTest {
                 assertEquals("3.0.3", document.string("openapi"))
                 val paths = document.getValue("paths").jsonObject
                 val operations = paths.values.flatMap { it.jsonObject.values }.map { it.jsonObject }
-                assertEquals(51, operations.size)
+                assertEquals(52, operations.size)
                 assertEquals(operations.size, operations.map { it.string("operationId") }.toSet().size)
                 for ((path, methods) in paths) {
                     for (operation in methods.jsonObject.values) {

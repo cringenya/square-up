@@ -31,6 +31,8 @@ class SqlProjectStore(private val sql: ProjectSql) : ProjectStore {
 
     override fun putChunk(eventId: Uuid, documentId: Uuid, part: Int, bytes: ByteArray): Mono<Unit> = sql.update("INSERT INTO public.document_chunks (event_id, document_id, part, bytes) VALUES (?, ?, ?, ?)", listOf(eventId, documentId, part, bytes)).thenReturn(Unit)
 
+    override fun removeChunks(eventId: Uuid, documentId: Uuid): Mono<Unit> = sql.update("DELETE FROM public.document_chunks WHERE event_id = ? AND document_id = ?", listOf(eventId, documentId)).thenReturn(Unit)
+
     override fun enqueue(eventId: Uuid, id: Uuid, body: String): Mono<Unit> = sql.update("INSERT INTO public.feed_outbox (id, event_id, body) VALUES (?, ?, ?)", listOf(id, eventId, body)).thenReturn(Unit)
 
     override fun pending(): Mono<List<OutboxEntry>> = sql.query("SELECT id, event_id, body FROM public.feed_outbox ORDER BY created_at, id LIMIT 50").map { rows ->

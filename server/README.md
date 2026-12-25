@@ -73,7 +73,7 @@ docker compose down
 | DB_PASSWORD      | Пароль пользователя PostgreSQL, обязателен                                                                                                        |
 | SERVER_HOST      | Адрес сервера. Для запуска JVM по умолчанию 127.0.0.1, внутри контейнера 0.0.0.0                                                                  |
 | SERVER_PORT      | Порт приложения, по умолчанию 8080                                                                                                                |
-| SESSION_SECONDS  | Срок сессии в секундах, по умолчанию 3600                                                                                                         |
+| SESSION_SECONDS  | Срок сессии в секундах, по умолчанию 86400 (24 часа)                                                                                              |
 | COOKIE_SECURE    | true для HTTPS. В примере Compose false для локального HTTP; при прямом запуске по умолчанию true                                                 |
 | LOG_LEVEL        | Уровень журналирования: TRACE, DEBUG, INFO, WARN, ERROR или OFF. По умолчанию INFO                                                                |
 | ADMIN_LOGIN      | Логин первого User с ролью ADMIN                                                                                                                  |

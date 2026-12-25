@@ -15,7 +15,7 @@ class ServerConfigurationTest {
         val config = ServerConfiguration.fromEnvironment(database)
         assertEquals("127.0.0.1", config.host)
         assertEquals(8080, config.port)
-        assertEquals(3600, config.sessionLifetime.seconds)
+        assertEquals(86400, config.sessionLifetime.seconds)
         assertTrue(config.secureCookies)
         assertEquals("INFO", config.logLevel)
         assertEquals(database.getValue("DB_URL"), config.database.jdbcUrl)
