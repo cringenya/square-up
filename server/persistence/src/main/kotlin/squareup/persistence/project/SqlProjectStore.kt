@@ -10,6 +10,15 @@ import kotlin.uuid.Uuid
 class SqlProjectStore(private val sql: ProjectSql) : ProjectStore {
     override fun lockEvent(eventId: Uuid): Mono<Int> = sql.update("UPDATE public.events SET name = name WHERE id = ?", listOf(eventId))
 
+    override fun formerParticipantNames(eventId: Uuid): Mono<Map<Uuid, String>> = sql.query(
+        """
+        SELECT p.id, p.first_name, p.last_name FROM public.event_participants ep
+        JOIN public.participants p ON p.id = ep.participant_id
+        WHERE ep.event_id = ? AND NOT ep.active
+        """.trimIndent(),
+        listOf(eventId),
+    ).map { rows -> rows.associate { it.uuid("id") to "${it.string("first_name")} ${it.string("last_name")}" } }
+
     override fun get(eventId: Uuid, kind: String, id: Uuid): Mono<String> = sql.queryOne("SELECT body FROM public.event_records WHERE event_id = ? AND kind = ? AND id = ?", listOf(eventId, kind, id))
         .map { it.string("body") }
 
@@ -30,6 +39,8 @@ class SqlProjectStore(private val sql: ProjectSql) : ProjectStore {
         .map { rows -> rows.map { it.long("part").toInt() } }
 
     override fun putChunk(eventId: Uuid, documentId: Uuid, part: Int, bytes: ByteArray): Mono<Unit> = sql.update("INSERT INTO public.document_chunks (event_id, document_id, part, bytes) VALUES (?, ?, ?, ?)", listOf(eventId, documentId, part, bytes)).thenReturn(Unit)
+
+    override fun removeChunks(eventId: Uuid, documentId: Uuid): Mono<Unit> = sql.update("DELETE FROM public.document_chunks WHERE event_id = ? AND document_id = ?", listOf(eventId, documentId)).thenReturn(Unit)
 
     override fun enqueue(eventId: Uuid, id: Uuid, body: String): Mono<Unit> = sql.update("INSERT INTO public.feed_outbox (id, event_id, body) VALUES (?, ?, ?)", listOf(id, eventId, body)).thenReturn(Unit)
 

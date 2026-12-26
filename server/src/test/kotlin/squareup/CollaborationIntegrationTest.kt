@@ -27,7 +27,7 @@ import kotlin.uuid.Uuid
 
 class CollaborationIntegrationTest {
     @Test
-    fun `documents resume and private files stay out of another participant's chat`() {
+    fun `documents resume and private files can only be removed by their author`() {
         val password = "integration-test-password"
         val admin = AdminAccount("Ada", "Lovelace", "organizer@example.test", "organizer", password)
         EmbeddedPostgres.start().use { postgres ->
@@ -71,6 +71,11 @@ class CollaborationIntegrationTest {
                         false,
                     )
                     request(HttpMethod.Post, "/auth/login", """{"login":"reader","password":"$password"}""", HttpStatusCode.OK, false)
+                    val readerEvent = request(HttpMethod.Post, "/events", """{"name":"Reader trip","participantIds":["$guest"]}""", HttpStatusCode.Created, false).id()
+                    val readerParticipants = Json.parseToJsonElement(
+                        request(HttpMethod.Get, "/events/$readerEvent/participants", "", HttpStatusCode.OK, false)
+                    ).jsonArray.map { it.jsonObject }
+                    assertEquals(reader, readerParticipants.single { it["organizer"]?.jsonPrimitive?.content == "true" }.getValue("id").jsonPrimitive.content)
                     val event = request(
                         HttpMethod.Post,
                         "/events",
@@ -97,6 +102,25 @@ class CollaborationIntegrationTest {
                     assertEquals(2, Json.parseToJsonElement(privateChat).jsonArray.size)
                     val memberChat = request(HttpMethod.Get, "$path/chat", "", HttpStatusCode.OK, false)
                     assertEquals("MESSAGE", Json.parseToJsonElement(memberChat).jsonArray.single().jsonObject.getValue("type").jsonPrimitive.content)
+                    request(HttpMethod.Delete, "$path/documents/$document", "", HttpStatusCode.Forbidden, false)
+                    assertContentEquals("hello".encodeToByteArray(), organizer.get("/square-up$path/documents/$document/content").bodyAsBytes())
+                    repeat(2) { request(HttpMethod.Delete, "$path/documents/$document", "", HttpStatusCode.NoContent) }
+                    request(HttpMethod.Get, "$path/documents/$document/content", "", HttpStatusCode.NotFound)
+                    assertEquals("[]", request(HttpMethod.Get, "$path/documents", "", HttpStatusCode.OK))
+                    val remainingChat = request(HttpMethod.Get, "$path/chat", "", HttpStatusCode.OK)
+                    assertEquals("MESSAGE", Json.parseToJsonElement(remainingChat).jsonArray.single().jsonObject.getValue("type").jsonPrimitive.content)
+                    request(HttpMethod.Delete, "$path/participants/$guest", "", HttpStatusCode.NoContent)
+                    val afterRemoval = Json.parseToJsonElement(request(HttpMethod.Get, path, "", HttpStatusCode.OK, false)).jsonObject
+                    assertEquals("Trip Guest", afterRemoval.getValue("historicalParticipantNames").jsonObject.getValue(guest).jsonPrimitive.content)
+                    assertEquals(listOf(reader), afterRemoval.getValue("participantIds").jsonArray.map { it.jsonPrimitive.content })
+                }
+            }
+            postgres.postgresDatabase.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT count(*) FROM public.document_chunks").use { rows ->
+                        rows.next()
+                        assertEquals(0, rows.getInt(1))
+                    }
                 }
             }
         }

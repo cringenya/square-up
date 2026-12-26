@@ -8,7 +8,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:15432:5432"
+      - "127.0.0.1:${DB_PUBLISH_PORT:-15432}:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "${DB_USER:-squareup}", "-d", "squareup"]
       interval: 3s
@@ -58,7 +58,7 @@ services:
       SETTLEMENT_TARGET: settlement:9090
       KAFKA_BOOTSTRAP: kafka:9092
       SERVER_PORT: ${SERVER_PORT:-8080}
-      SESSION_SECONDS: ${SESSION_SECONDS:-3600}
+      SESSION_SECONDS: ${SESSION_SECONDS:-86400}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ADMIN_LOGIN: ${ADMIN_LOGIN:?ADMIN_LOGIN must be set}
@@ -67,7 +67,7 @@ services:
       ADMIN_FIRST_NAME: ${ADMIN_FIRST_NAME:?ADMIN_FIRST_NAME must be set}
       ADMIN_LAST_NAME: ${ADMIN_LAST_NAME:?ADMIN_LAST_NAME must be set}
     ports:
-      - "127.0.0.1:${SERVER_PORT:-8080}:${SERVER_PORT:-8080}"
+      - "${SERVER_PUBLISH_HOST:-127.0.0.1}:${SERVER_PORT:-8080}:${SERVER_PORT:-8080}"
     healthcheck:
       test: [
         "CMD", "bash", "-ec",

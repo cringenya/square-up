@@ -6,6 +6,8 @@ import kotlin.uuid.Uuid
 interface ProjectStore {
     fun lockEvent(eventId: Uuid): Mono<Int>
 
+    fun formerParticipantNames(eventId: Uuid): Mono<Map<Uuid, String>>
+
     fun get(eventId: Uuid, kind: String, id: Uuid): Mono<String>
 
     fun list(eventId: Uuid, kind: String): Mono<List<String>>
@@ -19,6 +21,8 @@ interface ProjectStore {
     fun chunkIndices(eventId: Uuid, documentId: Uuid): Mono<List<Int>>
 
     fun putChunk(eventId: Uuid, documentId: Uuid, part: Int, bytes: ByteArray): Mono<Unit>
+
+    fun removeChunks(eventId: Uuid, documentId: Uuid): Mono<Unit>
 
     fun enqueue(eventId: Uuid, id: Uuid, body: String): Mono<Unit>
 

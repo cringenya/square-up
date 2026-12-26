@@ -133,11 +133,25 @@ class DocumentService(
         document
     }
 
-    fun download(sessionId: String, eventId: Uuid, id: Uuid): Mono<DocumentContent> = transactions.transaction { repositories ->
+    fun delete(sessionId: String, eventId: Uuid, id: Uuid): Mono<Unit> = transactions.retryingTransaction { repositories ->
         mono {
             val actor = access.requireUserAsync(repositories, sessionId).awaitSingle()
-            access.requireEventReaderAsync(repositories, actor, requireEvent(repositories, eventId)).awaitSingle()
             val store = repositories.requireProject()
+            store.lock(eventId)
+            access.requireEventEditor(actor, requireEvent(repositories, eventId))
+            val document = store.read<Document>(eventId, DOCUMENT, id) ?: return@mono
+            if (document.authorId != actor.getParticipantId().toString()) throw AccessDeniedFailure()
+            store.removeChunks(eventId, id).awaitSingle()
+            store.remove(eventId, DOCUMENT, id).awaitSingle()
+        }
+    }
+
+    fun download(sessionId: String, eventId: Uuid, id: Uuid): Mono<DocumentContent> = transactions.retryingTransaction { repositories ->
+        mono {
+            val actor = access.requireUserAsync(repositories, sessionId).awaitSingle()
+            val store = repositories.requireProject()
+            store.lock(eventId)
+            access.requireEventReaderAsync(repositories, actor, requireEvent(repositories, eventId)).awaitSingle()
             val document = requireDocument(store, eventId, id)
             if (!document.complete || !document.visibleTo(actor)) throw NotFoundFailure("Document was not found.")
             val bytes = ByteArray(document.sizeBytes)

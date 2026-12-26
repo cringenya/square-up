@@ -14,6 +14,8 @@ out/
 .env
 .env.*
 !.env.example
+/compose.override.yaml
+/client/iosApp/Api.local.xcconfig
 local.properties
 .direnv/
 .envrc
@@ -28,3 +30,7 @@ heapdumps/
 .DS_Store
 .AppleDouble/
 .LSOverride
+
+# Xcode
+xcuserdata/
+DerivedData/

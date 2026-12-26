@@ -21,7 +21,7 @@ class ServerConfiguration(
             val port = (environment["SERVER_PORT"] ?: "8080").toIntOrNull()
             require(port != null && port in 1..65535) { "SERVER_PORT must be between 1 and 65535." }
 
-            val seconds = (environment["SESSION_SECONDS"] ?: "3600").toLongOrNull()
+            val seconds = (environment["SESSION_SECONDS"] ?: "86400").toLongOrNull()
             require(seconds != null && seconds > 0) { "SESSION_SECONDS must be positive." }
 
             val secure = when (environment["COOKIE_SECURE"] ?: "true") {
